@@ -7,16 +7,23 @@ from rest_framework.views import APIView
 from apps.conferences.models import Article, ArticleReviewer, ArticleStatus
 from apps.users.permissions import IsAdminOrCommittee
 
+from .permissions import IsAssignedReviewer
 from .serializers import (
+    EvaluationCreateSerializer,
+    EvaluationOutputSerializer,
     ReviewerAssignmentInputSerializer,
     ReviewerAssignmentOutputSerializer,
     ReviewerSuggestionSerializer,
 )
-from .services import get_balanced_reviewer_suggestions, validate_reviewer_conflicts
+from .services import (
+    ConsensusDecisionService,
+    get_balanced_reviewer_suggestions,
+    validate_reviewer_conflicts,
+)
 
 
 AUTHOR_ASSIGNMENT_CONFLICT = (
-    "No puedes asignar jurados a un artículo del que eres autor responsable."
+    "No puedes asignar jurados a un artículo del que eres autor responsable (conflicto de interés)."
 )
 
 
@@ -132,3 +139,36 @@ class SuggestReviewersView(APIView):
             ReviewerSuggestionSerializer(candidates, many=True).data,
             status=status.HTTP_200_OK,
         )
+
+
+class EvaluateArticleView(APIView):
+    """
+    GCDC-165 (HU-13): Registra la evaluación de un jurado asignado y actualiza
+    el estado del artículo cuando se completan los 3 votos.
+    """
+
+    permission_classes = [IsAuthenticated, IsAssignedReviewer]
+
+    def post(self, request):
+        serializer = EvaluationCreateSerializer(
+            data=request.data, context={"request": request}
+        )
+        serializer.is_valid(raise_exception=True)
+        validated = serializer.validated_data
+
+        evaluation, article_status, total_evaluations = (
+            ConsensusDecisionService.register_evaluation(
+                user=request.user,
+                version=validated["version"],
+                originality_score=validated["originality_score"],
+                technical_quality_score=validated["technical_quality_score"],
+                relevance_score=validated["relevance_score"],
+                comments=validated["comments"],
+                decision=validated["decision"],
+            )
+        )
+
+        data = EvaluationOutputSerializer(evaluation).data
+        data["article_status"] = article_status
+        data["total_evaluations"] = total_evaluations
+        return Response(data, status=status.HTTP_201_CREATED)
