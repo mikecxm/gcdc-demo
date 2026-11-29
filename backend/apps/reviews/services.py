@@ -158,7 +158,34 @@ class ConsensusDecisionService:
                     {"detail": "El artículo está deshabilitado y no puede evaluarse."}
                 )
 
-            if article.status != ArticleStatus.EN_REVISION:
+            existing_counts = Evaluation.objects.filter(
+                version_id=version.id
+            ).aggregate(
+                total=models.Count("id"),
+                accepted=models.Count(
+                    "id", filter=models.Q(decision=Decision.ACEPTADO)
+                ),
+                rejected=models.Count(
+                    "id", filter=models.Q(decision=Decision.RECHAZADO)
+                ),
+            )
+            has_final_consensus = (
+                article.status == ArticleStatus.ACEPTADO
+                and existing_counts["accepted"] >= 2
+            ) or (
+                article.status == ArticleStatus.RECHAZADO
+                and existing_counts["rejected"] >= 2
+            )
+
+            if existing_counts["total"] >= 3:
+                raise ValidationError(
+                    {"detail": "Ya se completaron las tres evaluaciones del artículo."}
+                )
+
+            if (
+                article.status != ArticleStatus.EN_REVISION
+                and not has_final_consensus
+            ):
                 raise ValidationError(
                     {
                         "detail": (
@@ -200,12 +227,11 @@ class ConsensusDecisionService:
             )
 
             total = counts["total"]
-            if total == 3:
-                if counts["accepted"] >= 2:
-                    article.status = ArticleStatus.ACEPTADO
-                    article.save(update_fields=["status"])
-                elif counts["rejected"] >= 2:
-                    article.status = ArticleStatus.RECHAZADO
-                    article.save(update_fields=["status"])
+            if counts["accepted"] >= 2:
+                article.status = ArticleStatus.ACEPTADO
+                article.save(update_fields=["status"])
+            elif counts["rejected"] >= 2:
+                article.status = ArticleStatus.RECHAZADO
+                article.save(update_fields=["status"])
 
             return evaluation, article.status, total

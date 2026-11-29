@@ -130,11 +130,11 @@ class EvaluateArticleConsensusTests(APITestCase):
         self.assertEqual(self.article.status, ArticleStatus.EN_REVISION)
 
     def test_consensus_accepted_two_of_three(self):
-        """3. Consenso favorable [Aceptado, Rechazado, Aceptado] -> ACEPTADO."""
+        """2 aceptaciones fijan el estado; el tercer jurado aún puede evaluar."""
         votes = [
             (self.reviewer1, Decision.ACEPTADO, ArticleStatus.EN_REVISION),
-            (self.reviewer2, Decision.RECHAZADO, ArticleStatus.EN_REVISION),
-            (self.reviewer3, Decision.ACEPTADO, ArticleStatus.ACEPTADO),
+            (self.reviewer2, Decision.ACEPTADO, ArticleStatus.ACEPTADO),
+            (self.reviewer3, Decision.RECHAZADO, ArticleStatus.ACEPTADO),
         ]
 
         for idx, (reviewer, decision, expected_status) in enumerate(votes, start=1):
@@ -151,11 +151,31 @@ class EvaluateArticleConsensusTests(APITestCase):
             self.assertEqual(self.article.status, expected_status)
 
     def test_consensus_rejected_two_of_three(self):
-        """4. Consenso desfavorable [Rechazado, Aceptado, Rechazado] -> RECHAZADO."""
+        """2 rechazos fijan el estado; el tercer jurado aún puede evaluar."""
         votes = [
             (self.reviewer1, Decision.RECHAZADO, ArticleStatus.EN_REVISION),
-            (self.reviewer2, Decision.ACEPTADO, ArticleStatus.EN_REVISION),
-            (self.reviewer3, Decision.RECHAZADO, ArticleStatus.RECHAZADO),
+            (self.reviewer2, Decision.RECHAZADO, ArticleStatus.RECHAZADO),
+            (self.reviewer3, Decision.ACEPTADO, ArticleStatus.RECHAZADO),
+        ]
+
+        for idx, (reviewer, decision, expected_status) in enumerate(votes, start=1):
+            self.client.force_authenticate(user=reviewer)
+            response = self.client.post(
+                self.evaluate_url,
+                self._build_payload(decision=decision),
+                format="json",
+            )
+            self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+            self.assertEqual(response.data["total_evaluations"], idx)
+            self.assertEqual(response.data["article_status"], expected_status)
+            self.article.refresh_from_db()
+            self.assertEqual(self.article.status, expected_status)
+
+    def test_tied_first_two_votes_keep_article_in_review(self):
+        votes = [
+            (self.reviewer1, Decision.ACEPTADO, ArticleStatus.EN_REVISION),
+            (self.reviewer2, Decision.RECHAZADO, ArticleStatus.EN_REVISION),
+            (self.reviewer3, Decision.ACEPTADO, ArticleStatus.ACEPTADO),
         ]
 
         for idx, (reviewer, decision, expected_status) in enumerate(votes, start=1):
