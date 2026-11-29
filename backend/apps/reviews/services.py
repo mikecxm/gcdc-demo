@@ -1,7 +1,15 @@
 from django.contrib.auth import get_user_model
-from django.db import models
+from django.db import models, transaction
+from rest_framework.exceptions import ValidationError
 
-from apps.conferences.models import ArticleReviewer, CoAuthor
+from apps.conferences.models import (
+    Article,
+    ArticleReviewer,
+    ArticleStatus,
+    CoAuthor,
+    Decision,
+    Evaluation,
+)
 from apps.users.models import RoleName
 
 User = get_user_model()
@@ -119,3 +127,111 @@ def validate_reviewer_conflicts(article, reviewer_ids):
         )
 
     return errors
+
+
+class ConsensusDecisionService:
+    """
+    GCDC-165 (HU-13): Servicio de dominio para registrar evaluaciones de jurados
+    y aplicar la regla de consenso por mayoría simple (2 o más votos de 3).
+    """
+
+    @staticmethod
+    def register_evaluation(
+        *,
+        user,
+        version,
+        originality_score,
+        technical_quality_score,
+        relevance_score,
+        comments,
+        decision,
+    ):
+        with transaction.atomic():
+            article = (
+                Article.objects.select_for_update()
+                .only("id", "status", "is_enabled")
+                .get(pk=version.article_id)
+            )
+
+            if not article.is_enabled:
+                raise ValidationError(
+                    {"detail": "El artículo está deshabilitado y no puede evaluarse."}
+                )
+
+            existing_counts = Evaluation.objects.filter(
+                version_id=version.id
+            ).aggregate(
+                total=models.Count("id"),
+                accepted=models.Count(
+                    "id", filter=models.Q(decision=Decision.ACEPTADO)
+                ),
+                rejected=models.Count(
+                    "id", filter=models.Q(decision=Decision.RECHAZADO)
+                ),
+            )
+            has_final_consensus = (
+                article.status == ArticleStatus.ACEPTADO
+                and existing_counts["accepted"] >= 2
+            ) or (
+                article.status == ArticleStatus.RECHAZADO
+                and existing_counts["rejected"] >= 2
+            )
+
+            if existing_counts["total"] >= 3:
+                raise ValidationError(
+                    {"detail": "Ya se completaron las tres evaluaciones del artículo."}
+                )
+
+            if (
+                article.status != ArticleStatus.EN_REVISION
+                and not has_final_consensus
+            ):
+                raise ValidationError(
+                    {
+                        "detail": (
+                            "El artículo debe estar en estado EN_REVISION para recibir evaluaciones. "
+                            f"Estado actual: {article.status}."
+                        )
+                    }
+                )
+
+            assignment = ArticleReviewer.objects.only(
+                "id", "article_id", "reviewer_id"
+            ).get(article_id=article.id, reviewer_id=user.id)
+
+            if Evaluation.objects.filter(
+                version_id=version.id, assignment_id=assignment.id
+            ).exists():
+                raise ValidationError(
+                    {"detail": "Ya registraste una evaluación para esta versión del artículo."}
+                )
+
+            evaluation = Evaluation.objects.create(
+                version=version,
+                assignment=assignment,
+                originality_score=originality_score,
+                technical_quality_score=technical_quality_score,
+                relevance_score=relevance_score,
+                comments=comments,
+                decision=decision,
+            )
+
+            counts = Evaluation.objects.filter(version_id=version.id).aggregate(
+                total=models.Count("id"),
+                accepted=models.Count(
+                    "id", filter=models.Q(decision=Decision.ACEPTADO)
+                ),
+                rejected=models.Count(
+                    "id", filter=models.Q(decision=Decision.RECHAZADO)
+                ),
+            )
+
+            total = counts["total"]
+            if counts["accepted"] >= 2:
+                article.status = ArticleStatus.ACEPTADO
+                article.save(update_fields=["status"])
+            elif counts["rejected"] >= 2:
+                article.status = ArticleStatus.RECHAZADO
+                article.save(update_fields=["status"])
+
+            return evaluation, article.status, total

@@ -4,8 +4,6 @@ import { useAuth } from '../../context/SessionContext';
 import {
   getMyReviewerAssignments,
   getReviewApiErrorMessage,
-  isHu13DemoMode,
-  setHu13DemoMode,
 } from '../../services/reviewsService';
 import type {
   AssignmentFilter,
@@ -44,7 +42,6 @@ export const ReviewerAssignmentsView = () => {
 
   const role = session?.activeRole;
   const canReview = isAuthenticated && role === 'COMITE';
-  const demoMode = isHu13DemoMode();
   const isLoading = canReview && assignmentResult?.requestId !== refreshKey;
   const isCurrentResult = assignmentResult?.requestId === refreshKey;
   const assignments =
@@ -144,16 +141,6 @@ export const ReviewerAssignmentsView = () => {
           </p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
-          {import.meta.env.DEV && !demoMode && (
-            <button
-              type="button"
-              onClick={() => setHu13DemoMode(true)}
-              data-testid="hu13-enable-demo-btn"
-              className="inline-flex shrink-0 items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100"
-            >
-              Activar datos demo
-            </button>
-          )}
           <button
             type="button"
             onClick={() => setRefreshKey((key) => key + 1)}
@@ -166,27 +153,6 @@ export const ReviewerAssignmentsView = () => {
           </button>
         </div>
       </header>
-
-      {demoMode && (
-        <div
-          className="flex min-w-0 flex-col gap-3 rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900 sm:flex-row sm:items-center sm:justify-between"
-          data-testid="hu13-demo-mode-alert"
-          role="status"
-        >
-          <p>
-            Modo demo local activo. Las asignaciones, evaluaciones y el PDF son de muestra;
-            los cambios no se guardan en el servidor.
-          </p>
-          <button
-            type="button"
-            onClick={() => setHu13DemoMode(false)}
-            data-testid="hu13-disable-demo-btn"
-            className="shrink-0 rounded-lg border border-indigo-300 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
-          >
-            Salir del modo demo
-          </button>
-        </div>
-      )}
 
       <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
         <label htmlFor="hu13-filter-status" className="text-xs font-semibold text-slate-700">
