@@ -195,3 +195,58 @@ class EvaluateArticleConsensusTests(APITestCase):
             format="json",
         )
         self.assertEqual(bad_decision.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_my_reviewer_assignments_endpoint(self):
+        """GET /api/v1/reviews/assignments/ retorna asignaciones con y sin evaluación."""
+        assignments_url = reverse("reviewer-assignments")
+        self.client.force_authenticate(user=self.reviewer1)
+
+        before = self.client.get(assignments_url)
+        self.assertEqual(before.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(before.data), 1)
+        self.assertEqual(before.data[0]["article_id"], self.article.id)
+        self.assertEqual(before.data[0]["version_id"], self.version.id)
+        self.assertIsNone(before.data[0]["evaluation"])
+
+        self.client.post(
+            self.evaluate_url,
+            self._build_payload(decision=Decision.ACEPTADO),
+            format="json",
+        )
+
+        after = self.client.get(assignments_url)
+        self.assertEqual(after.status_code, status.HTTP_200_OK)
+        self.assertIsNotNone(after.data[0]["evaluation"])
+        self.assertEqual(after.data[0]["evaluation"]["decision"], Decision.ACEPTADO)
+
+    def test_article_evaluations_summary_endpoint(self):
+        """GET /api/v1/reviews/articles/<id>/evaluations/summary/ reporta progreso y veredicto."""
+        summary_url = reverse(
+            "article-evaluations-summary", kwargs={"article_id": self.article.id}
+        )
+        self.client.force_authenticate(user=self.author)
+
+        initial = self.client.get(summary_url)
+        self.assertEqual(initial.status_code, status.HTTP_200_OK)
+        self.assertEqual(initial.data["assigned_count"], 3)
+        self.assertEqual(initial.data["completed_count"], 0)
+        self.assertIsNone(initial.data["verdict"])
+
+        for reviewer, decision in [
+            (self.reviewer1, Decision.ACEPTADO),
+            (self.reviewer2, Decision.RECHAZADO),
+            (self.reviewer3, Decision.ACEPTADO),
+        ]:
+            self.client.force_authenticate(user=reviewer)
+            self.client.post(
+                self.evaluate_url,
+                self._build_payload(decision=decision),
+                format="json",
+            )
+
+        self.client.force_authenticate(user=self.author)
+        final = self.client.get(summary_url)
+        self.assertEqual(final.status_code, status.HTTP_200_OK)
+        self.assertEqual(final.data["completed_count"], 3)
+        self.assertEqual(final.data["verdict"], ArticleStatus.ACEPTADO)
+        self.assertEqual(final.data["article_status"], ArticleStatus.ACEPTADO)

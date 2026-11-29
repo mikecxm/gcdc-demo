@@ -2,10 +2,8 @@ import { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../../context/SessionContext';
 import {
-  HU13_DEMO_UPDATED_EVENT,
   getArticleEvaluationSummary,
   getReviewApiErrorMessage,
-  isHu13DemoMode,
 } from '../../services/reviewsService';
 import type { EvaluationSummary } from '../../types/reviews';
 
@@ -32,23 +30,18 @@ export const ArticleEvaluationsSummary = ({
     if (role !== 'AUTOR' && role !== 'COMITE') return;
 
     let active = true;
-    const loadSummary = () => {
-      getArticleEvaluationSummary(articleId)
-        .then((summary) => {
-          if (active) setResult({ articleId, summary });
-        })
-        .catch((cause: unknown) => {
-          if (active) {
-            setResult({ articleId, error: getReviewApiErrorMessage(cause) });
-          }
-        });
-    };
-    loadSummary();
-    window.addEventListener(HU13_DEMO_UPDATED_EVENT, loadSummary);
+    getArticleEvaluationSummary(articleId)
+      .then((summary) => {
+        if (active) setResult({ articleId, summary });
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setResult({ articleId, error: getReviewApiErrorMessage(cause) });
+        }
+      });
 
     return () => {
       active = false;
-      window.removeEventListener(HU13_DEMO_UPDATED_EVENT, loadSummary);
     };
   }, [articleId, role]);
 
@@ -69,16 +62,6 @@ export const ArticleEvaluationsSummary = ({
           Resumen de evaluaciones
         </h3>
       </div>
-
-      {isHu13DemoMode() && (
-        <p
-          className="rounded-lg border border-indigo-200 bg-indigo-50 p-2 text-xs text-indigo-800"
-          data-testid="hu13-demo-mode-alert"
-          role="status"
-        >
-          Datos de demostración local; no se guardan en el servidor.
-        </p>
-      )}
 
       {isLoading ? (
         <p className="text-xs text-slate-500" role="status">
