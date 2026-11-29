@@ -179,3 +179,10 @@ class EvaluationOutputSerializer(serializers.ModelSerializer):
             "evaluated_at",
         ]
         read_only_fields = fields
+
+
+class PublicationAvalSerializer(serializers.Serializer):
+    """GCDC-173 (HU-15): Entrada para registrar el aval de publicación."""
+
+    article_id = serializers.IntegerField()
+    is_approved = serializers.BooleanField(default=True)
