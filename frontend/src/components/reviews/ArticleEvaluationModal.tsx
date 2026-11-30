@@ -74,9 +74,10 @@ export const ArticleEvaluationModal = ({
     handleSubmit,
     setValue,
     watch,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isValid },
   } = useForm<EvaluationFormValues>({
     resolver: zodResolver(evaluationSchema),
+    mode: 'onChange',
     defaultValues: {
       comments: '',
       decision: 'ACEPTADO',
@@ -258,6 +259,11 @@ export const ArticleEvaluationModal = ({
               onSubmit={handleSubmit(submitEvaluation)}
               noValidate
             >
+              {!isValid && (
+                <p role="alert" data-testid="hu13-validation-alert" className="text-sm text-rose-700">
+                  Completa las tres calificaciones y escribe al menos 30 caracteres de comentarios.
+                </p>
+              )}
               <fieldset
                 className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-3"
                 disabled={deadlineExpired || isSubmitting}
@@ -357,7 +363,7 @@ export const ArticleEvaluationModal = ({
                 </button>
                 <button
                   type="submit"
-                  disabled={deadlineExpired || isSubmitting}
+                  disabled={deadlineExpired || isSubmitting || !isValid}
                   data-testid="hu13-submit-evaluation-btn"
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300"
                 >

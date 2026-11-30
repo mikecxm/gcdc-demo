@@ -1,4 +1,13 @@
 from django.contrib.auth import get_user_model
+from itertools import product
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
+import pytest
+from django.db import connection, connections
+from rest_framework.test import APIClient
+from apps.conferences.models import ArticleMetadataAudit
+from .factories import evaluation_case, vote_payload
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -15,6 +24,53 @@ from apps.conferences.models import (
 from apps.users.models import Role, RoleName
 
 User = get_user_model()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("votes", list(product(("ACEPTADO", "RECHAZADO"), repeat=3)),
+                         ids=lambda votes: "-".join(votes))
+def test_all_eight_consensus_permutations(votes):
+    version, reviewers = evaluation_case()
+    client = APIClient()
+    expected = "ACEPTADO" if votes.count("ACEPTADO") >= 2 else "RECHAZADO"
+    for index, (reviewer, vote) in enumerate(zip(reviewers, votes), 1):
+        client.force_authenticate(reviewer)
+        response = client.post(reverse("evaluate-article"), vote_payload(version, vote), format="json")
+        assert response.status_code == 201, response.data
+        version.article.refresh_from_db()
+        state = expected if index == 3 else ArticleStatus.EN_REVISION
+        assert response.data["article_status"] == version.article.status == state
+        assert response.data["total_evaluations"] == index
+        assert Evaluation.objects.filter(version=version).count() == index
+        assert version.article.metadata_audits.filter(field_name="status").count() == (index == 3)
+    audit = version.article.metadata_audits.get(field_name="status")
+    assert (audit.old_value, audit.new_value) == (ArticleStatus.EN_REVISION, expected)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("duplicate", [False, True], ids=["three-reviewers", "duplicate-reviewer"])
+def test_concurrent_submissions(duplicate):
+    if not connection.features.has_select_for_update:
+        pytest.skip("PostgreSQL required to verify row locks; SQLite cannot certify concurrency")
+    version, reviewers = evaluation_case()
+    barrier = Barrier(3)
+
+    def submit(index):
+        try:
+            client = APIClient()
+            client.force_authenticate(reviewers[0 if duplicate else index])
+            barrier.wait(timeout=15)
+            return client.post(reverse("evaluate-article"), vote_payload(version), format="json").status_code
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        codes = list(pool.map(submit, range(3)))
+    assert sorted(codes) == ([201, 400, 400] if duplicate else [201, 201, 201])
+    version.article.refresh_from_db()
+    assert Evaluation.objects.filter(version=version).count() == (1 if duplicate else 3)
+    assert version.article.status == (ArticleStatus.EN_REVISION if duplicate else ArticleStatus.ACEPTADO)
+    assert ArticleMetadataAudit.objects.filter(article=version.article, field_name="status").count() == (0 if duplicate else 1)
 
 
 class EvaluateArticleConsensusTests(APITestCase):
@@ -130,10 +186,10 @@ class EvaluateArticleConsensusTests(APITestCase):
         self.assertEqual(self.article.status, ArticleStatus.EN_REVISION)
 
     def test_consensus_accepted_two_of_three(self):
-        """2 aceptaciones fijan el estado; el tercer jurado aún puede evaluar."""
+        """La mayoría de aceptación se aplica al completar los tres votos."""
         votes = [
             (self.reviewer1, Decision.ACEPTADO, ArticleStatus.EN_REVISION),
-            (self.reviewer2, Decision.ACEPTADO, ArticleStatus.ACEPTADO),
+            (self.reviewer2, Decision.ACEPTADO, ArticleStatus.EN_REVISION),
             (self.reviewer3, Decision.RECHAZADO, ArticleStatus.ACEPTADO),
         ]
 
@@ -151,10 +207,10 @@ class EvaluateArticleConsensusTests(APITestCase):
             self.assertEqual(self.article.status, expected_status)
 
     def test_consensus_rejected_two_of_three(self):
-        """2 rechazos fijan el estado; el tercer jurado aún puede evaluar."""
+        """La mayoría de rechazo se aplica al completar los tres votos."""
         votes = [
             (self.reviewer1, Decision.RECHAZADO, ArticleStatus.EN_REVISION),
-            (self.reviewer2, Decision.RECHAZADO, ArticleStatus.RECHAZADO),
+            (self.reviewer2, Decision.RECHAZADO, ArticleStatus.EN_REVISION),
             (self.reviewer3, Decision.ACEPTADO, ArticleStatus.RECHAZADO),
         ]
 

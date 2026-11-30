@@ -1,0 +1,53 @@
+HU-13: consenso de evaluación — Informe 2
+
+Ejecución verificada el 29/11/2026: 44 pruebas aprobadas, sin fallos ni
+omisiones (34 backend en PostgreSQL y 10 E2E en Chrome/Selenium), en 139,70 s.
+Se generaron 10 capturas PNG y el HTML autocontenido informe2.html.
+Build y lint del frontend finalizaron correctamente; persisten advertencias
+de lint y deprecación de configuración de correo ajenas a este cambio.
+
+Preparación (desde backend, PowerShell):
+  .venv/Scripts/python.exe -m pip install -r requirements-qa.txt
+  cd ../frontend
+  npm ci
+  cd ../backend
+
+Backend, ocho permutaciones, permisos, duplicados y validaciones:
+  .venv/Scripts/python.exe -m pytest apps/reviews/tests/test_evaluation_consensus.py --ds=config.settings_qa -v
+
+Suite completa con PostgreSQL local y Selenium:
+  .venv/Scripts/python.exe qa_hu13.py --postgres-local --e2e
+
+El runner usa las credenciales PostgreSQL locales de backend/.env sin imprimirlas.
+Pytest crea y destruye test_gcdc_hu13_qa; no modifica la base de desarrollo.
+El usuario PostgreSQL requiere CREATEDB. Para CI se pueden definir QA_DB_NAME,
+QA_DB_USER, QA_DB_PASSWORD, QA_DB_HOST y QA_DB_PORT y ejecutar pytest con
+--ds=config.settings_qa. No ejecutar dos suites sobre la misma base de prueba.
+
+Sin PostgreSQL: omitir --postgres-local. Se usa SQLite en memoria y las dos
+pruebas de concurrencia se omiten explícitamente: esa ejecución no certifica
+bloqueos de filas. PostgreSQL debe pasar sin omisiones para cumplir el DoD.
+
+Selenium requiere Chrome instalado. Descarga ChromeDriver automáticamente en
+.qa-local/selenium; alternativamente definir CHROMEDRIVER con su ruta absoluta.
+Vite y Django live_server arrancan en puertos libres y se cierran al terminar.
+Las cuentas, asignaciones y PDF son temporales, creados mediante Factory Boy.
+La sesión se prepara con JWT reales de los usuarios de prueba: login/CAPTCHA
+no forman parte de esta suite. No se simulan las API de evaluación ni de PDF.
+La carga real del PDF cruza orígenes y comprueba el blob PDF y errores CORS.
+
+Resultado: backend/qa-results/hu13/informe2.html autocontenido, con captura de
+pantalla por caso E2E, tanto exitoso como fallido. También se guardan los PNG
+en backend/qa-results/hu13/. Los archivos son evidencia local regenerable.
+
+Regla validada: EN_REVISION es el nombre persistido que corresponde a
+EN_EVALUACION en el requerimiento. Con uno o dos votos permanece EN_REVISION,
+incluso si coinciden. El tercer voto fija ACEPTADO (2 o 3 aceptaciones) o
+RECHAZADO (0 o 1 aceptaciones). Cada transición genera una sola fila de
+ArticleMetadataAudit, campo status, en la misma transacción del voto.
+
+Cobertura: ocho secuencias completas en API y ocho en navegador; dos casos
+negativos UI (sin Pertinencia y comentario corto), PDF/CORS, bloqueo del
+formulario y badge tras envío, persistencia del dictamen al recargar,
+HTTP 403 no asignado, HTTP 400 duplicado, envíos concurrentes de tres jurados
+y tres envíos simultáneos del mismo jurado (201, 400, 400).

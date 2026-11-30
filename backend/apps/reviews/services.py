@@ -6,6 +6,7 @@ from apps.conferences.models import (
     Article,
     ArticleReviewer,
     ArticleStatus,
+    ArticleMetadataAudit,
     CoAuthor,
     Decision,
     Evaluation,
@@ -227,11 +228,19 @@ class ConsensusDecisionService:
             )
 
             total = counts["total"]
-            if counts["accepted"] >= 2:
+            previous_status = article.status
+            if total == 3 and counts["accepted"] >= 2:
                 article.status = ArticleStatus.ACEPTADO
-                article.save(update_fields=["status"])
-            elif counts["rejected"] >= 2:
+            elif total == 3 and counts["rejected"] >= 2:
                 article.status = ArticleStatus.RECHAZADO
+
+            if article.status != previous_status:
                 article.save(update_fields=["status"])
+                ArticleMetadataAudit.objects.create(
+                    article=article,
+                    field_name="status",
+                    old_value=previous_status,
+                    new_value=article.status,
+                )
 
             return evaluation, article.status, total
