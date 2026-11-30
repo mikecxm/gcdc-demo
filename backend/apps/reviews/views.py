@@ -12,18 +12,21 @@ from apps.conferences.models import (
     Conference,
     Evaluation,
 )
+from apps.users.models import RoleName
 from apps.users.permissions import IsAdminOrCommittee
 
 from .permissions import IsAssignedReviewer
 from .serializers import (
     EvaluationCreateSerializer,
     EvaluationOutputSerializer,
+    PublicationAvalSerializer,
     ReviewerAssignmentInputSerializer,
     ReviewerAssignmentOutputSerializer,
     ReviewerSuggestionSerializer,
 )
 from .services import (
     ConsensusDecisionService,
+    PublicationAvalService,
     get_balanced_reviewer_suggestions,
     validate_reviewer_conflicts,
 )
@@ -240,6 +243,7 @@ class MyReviewerAssignmentsView(APIView):
                     "version_number": latest_version.version_number,
                     "article_status": assignment.article.status,
                     "evaluation": eval_data,
+                    "has_evaluated": bool(assignment.evaluations.all()),
                 }
             )
 
@@ -292,4 +296,43 @@ class ArticleEvaluationSummaryView(APIView):
                 "article_status": article.status,
             },
             status=status.HTTP_200_OK,
+        )
+
+
+class PublicationAvalView(APIView):
+    """GCDC-173 (HU-15): Registra el aval de publicación del Comité Científico."""
+
+    permission_classes = [IsAuthenticated, IsAdminOrCommittee]
+
+    def post(self, request):
+        if request.headers.get("X-Active-Role") == RoleName.AUTOR:
+            return Response(
+                {
+                    "detail": (
+                        "No puedes otorgar aval de publicación con el rol activo AUTOR."
+                    )
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        serializer = PublicationAvalSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        validated = serializer.validated_data
+
+        approval, created, article_status = PublicationAvalService.record_approval(
+            user=request.user,
+            article_id=validated["article_id"],
+            is_approved=validated["is_approved"],
+        )
+
+        return Response(
+            {
+                "id": approval.id,
+                "article_id": approval.article_id,
+                "version_id": approval.version_id,
+                "is_approved": approval.is_approved,
+                "approved_at": approval.approved_at,
+                "article_status": article_status,
+            },
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
