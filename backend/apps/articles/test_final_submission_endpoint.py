@@ -11,9 +11,12 @@ from rest_framework.test import APIClient
 
 from apps.conferences.models import (
     Article,
+    ArticleReviewer,
     ArticleStatus,
     ArticleVersion,
     Conference,
+    Decision,
+    Evaluation,
     PublicacionAval,
     ThematicLine,
     VersionStage,
@@ -75,6 +78,13 @@ class ArticleFinalSubmissionTests(TestCase):
             affiliation="Universidad del Valle",
             roles=[RoleName.AUTOR, RoleName.COMITE],
         )
+        self.unassigned_committee = CustomUser.objects.create_user(
+            email="comite.noasignado@correounivalle.edu.co",
+            password="Clave-Segura-123",
+            full_name="Comite Sin Asignación",
+            affiliation="Universidad del Valle",
+            roles=[RoleName.COMITE],
+        )
 
         today = _today()
         self.conference = Conference.objects.create(
@@ -83,8 +93,8 @@ class ArticleFinalSubmissionTests(TestCase):
             evaluation_deadline=today - timedelta(days=10),
             presentation_version_deadline=today - timedelta(days=2),
             publication_version_deadline=today + timedelta(days=10),
-            event_start_date=today + timedelta(days=20),
-            event_end_date=today + timedelta(days=24),
+            event_start_date=today - timedelta(days=10),
+            event_end_date=today - timedelta(days=2),
         )
         thematic_line = ThematicLine.objects.first() or ThematicLine.objects.create(
             name="Ingeniería de Software"
@@ -97,12 +107,26 @@ class ArticleFinalSubmissionTests(TestCase):
             responsible_author=self.author,
             status=ArticleStatus.AVAL_PRESENTACION,
         )
-        ArticleVersion.objects.create(
+        self.initial_version = ArticleVersion.objects.create(
             article=self.article,
             version_number=1,
             stage=VersionStage.INICIAL,
             pdf_url=f"articles/{self.article.id}/v1.pdf",
         )
+        for reviewer in (self.committee, self.multi_role):
+            assignment = ArticleReviewer.objects.create(
+                article=self.article,
+                reviewer=reviewer,
+            )
+            Evaluation.objects.create(
+                version=self.initial_version,
+                assignment=assignment,
+                originality_score=4,
+                technical_quality_score=4,
+                relevance_score=4,
+                comments="Evaluación inicial para la prueba de permisos.",
+                decision=Decision.ACEPTADO,
+            )
         self.url = f"/api/v1/articles/{self.article.id}/final-submission/"
         self.pdf_url = f"/api/v1/articles/{self.article.id}/pdf/"
         self.copyright_url = f"/api/v1/articles/{self.article.id}/copyright-pdf/"
@@ -197,8 +221,18 @@ class ArticleFinalSubmissionTests(TestCase):
     def test_post_rejects_expired_deadline_and_wrong_status(self):
         self.client.force_authenticate(user=self.author)
 
+        self.conference.event_end_date = _today()
+        self.conference.save(update_fields=["event_end_date"])
+        resp_before_window = self.client.post(
+            self.url,
+            {"final_pdf": _make_pdf("final.pdf"), "copyright_pdf": _make_pdf("copyright.pdf")},
+            format="multipart",
+        )
+        self.assertEqual(resp_before_window.status_code, 400)
+
+        self.conference.event_end_date = _today() - timedelta(days=2)
         self.conference.publication_version_deadline = _today() - timedelta(days=1)
-        self.conference.save(update_fields=["publication_version_deadline"])
+        self.conference.save(update_fields=["event_end_date", "publication_version_deadline"])
         resp_expired = self.client.post(
             self.url,
             {"final_pdf": _make_pdf("final.pdf"), "copyright_pdf": _make_pdf("copyright.pdf")},
@@ -284,6 +318,10 @@ class ArticleFinalSubmissionTests(TestCase):
         get_owner = self.client.get(self.url)
         self.assertEqual(get_owner.status_code, 200)
         self.assertTrue(get_owner.json()["has_final_submission"])
+        self.assertEqual(
+            get_owner.json()["publication_available_from"],
+            (_today() - timedelta(days=1)).isoformat(),
+        )
         self.assertIsNone(get_owner.json()["publication_approval"])
 
         # Anónimo → 401
@@ -313,6 +351,10 @@ class ArticleFinalSubmissionTests(TestCase):
         resp_committee = self.client.get(self.copyright_url)
         self.assertEqual(resp_committee.status_code, 200)
         self.assertEqual(b"".join(resp_committee.streaming_content), copyright_bytes)
+
+        self.client.force_authenticate(user=self.unassigned_committee)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.get(self.copyright_url).status_code, 403)
 
         # Multirrol con X-Active-Role: AUTOR (ajeno) → 403; con COMITE → 200
         self.client.force_authenticate(user=self.multi_role)

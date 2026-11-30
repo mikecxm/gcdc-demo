@@ -1,10 +1,14 @@
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.views import APIView
 
 from apps.conferences.models import Article, VersionStage
 from . import storage
-from .permissions import IsArticleOwnerOrCommitteeOrAdmin
+from .permissions import (
+    IsArticleOwnerOrCommitteeOrAdmin,
+    IsArticleOwnerOrEvaluatingCommitteeMember,
+)
 
 
 def _select_version(queryset, raw_version_number):
@@ -30,6 +34,15 @@ class ArticlePdfDownloadView(APIView):
         )
         if version is None:
             raise Http404("El articulo no tiene PDF.")
+        if (
+            version.stage == VersionStage.FINAL_PUBLICACION
+            and not IsArticleOwnerOrEvaluatingCommitteeMember().has_object_permission(
+                request, self, article
+            )
+        ):
+            raise PermissionDenied(
+                "Solo el autor responsable o un jurado que evaluó el artículo puede consultar la entrega final."
+            )
         pdf_path = (
             version.final_pdf or version.pdf_url
             if version.stage == VersionStage.FINAL_PUBLICACION
@@ -50,7 +63,7 @@ class ArticlePdfDownloadView(APIView):
 class ArticleCopyrightPdfDownloadView(APIView):
     """Descarga protegida del PDF de cesión de copyright (HU-15, GCDC-173/175)."""
 
-    permission_classes = [IsArticleOwnerOrCommitteeOrAdmin]
+    permission_classes = [IsArticleOwnerOrEvaluatingCommitteeMember]
 
     def get(self, request, pk):
         article = get_object_or_404(Article, pk=pk, is_enabled=True)

@@ -1,4 +1,5 @@
 from rest_framework.permissions import BasePermission
+from apps.conferences.models import Evaluation
 from apps.users.models import RoleName
 
 
@@ -42,6 +43,31 @@ class IsArticleOwnerOrCommitteeOrAdmin(BasePermission):
         # El autor responsable solo puede acceder si es el propietario
         if active_role == RoleName.AUTOR:
             return obj.responsible_author_id == user.id
+
+        return False
+
+
+class IsArticleOwnerOrEvaluatingCommitteeMember(BasePermission):
+    message = "Solo el autor responsable o un jurado que evaluó el artículo puede consultar la entrega final."
+
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated)
+
+    def has_object_permission(self, request, view, obj):
+        user = request.user
+        if not user or not user.is_authenticated:
+            return False
+
+        active_role = get_active_role(request)
+        if active_role == RoleName.AUTOR:
+            return obj.responsible_author_id == user.id
+
+        if active_role == RoleName.COMITE:
+            return Evaluation.objects.filter(
+                assignment__article_id=obj.id,
+                assignment__reviewer_id=user.id,
+                version__article_id=obj.id,
+            ).exists()
 
         return False
 

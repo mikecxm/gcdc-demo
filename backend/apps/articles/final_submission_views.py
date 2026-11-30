@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.db import transaction
 from django.db.models import Max
 from django.shortcuts import get_object_or_404
@@ -17,7 +19,7 @@ from apps.conferences.models import (
 )
 
 from . import storage
-from .permissions import IsArticleOwnerOrCommitteeOrAdmin
+from .permissions import IsArticleOwnerOrEvaluatingCommitteeMember
 from .submission_serializers import MAX_PDF_SIZE
 from .submission_views import BOGOTA, IsAuthor
 
@@ -76,7 +78,7 @@ class ArticleFinalSubmissionView(APIView):
     def get_permissions(self):
         if self.request.method == "POST":
             return [IsAuthor()]
-        return [IsArticleOwnerOrCommitteeOrAdmin()]
+        return [IsArticleOwnerOrEvaluatingCommitteeMember()]
 
     def get(self, request, pk):
         article = get_object_or_404(Article, pk=pk, is_enabled=True)
@@ -97,6 +99,11 @@ class ArticleFinalSubmissionView(APIView):
                 "publication_version_deadline": (
                     conference.publication_version_deadline.isoformat()
                     if conference and conference.publication_version_deadline
+                    else None
+                ),
+                "publication_available_from": (
+                    (conference.event_end_date + timedelta(days=1)).isoformat()
+                    if conference and conference.event_end_date
                     else None
                 ),
                 "has_final_submission": bool(
@@ -133,13 +140,29 @@ class ArticleFinalSubmissionView(APIView):
             )
 
         conference = Conference.objects.order_by("-event_start_date").first()
-        if conference is not None and conference.publication_version_deadline is not None:
-            today = timezone.now().astimezone(BOGOTA).date()
-            if today > conference.publication_version_deadline:
-                return Response(
-                    {"detail": "El plazo de entrega de la versión final y cesión de copyright ya venció."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+        if conference is None:
+            return Response(
+                {"detail": "No hay una conferencia configurada para la entrega final."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        today = timezone.now().astimezone(BOGOTA).date()
+        publication_available_from = conference.event_end_date + timedelta(days=1)
+        if today < publication_available_from:
+            return Response(
+                {
+                    "detail": (
+                        "La entrega final se habilita el día siguiente a la finalización "
+                        "de la conferencia."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if today > conference.publication_version_deadline:
+            return Response(
+                {"detail": "El plazo de entrega de la versión final y cesión de copyright ya venció."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         serializer = FinalSubmissionSerializer(data=payload)
         serializer.is_valid(raise_exception=True)

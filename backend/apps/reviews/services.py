@@ -265,6 +265,16 @@ class PublicationAvalService:
                     "No puedes registrar aval de publicación en un artículo donde eres autor o coautor (conflicto de interés)."
                 )
 
+            has_evaluated = Evaluation.objects.filter(
+                assignment__article=article,
+                assignment__reviewer=user,
+                version__article=article,
+            ).exists()
+            if not has_evaluated:
+                raise PermissionDenied(
+                    "Solo los jurados que evaluaron originalmente el artículo pueden otorgar el aval de publicación."
+                )
+
             if article.status == ArticleStatus.AVAL_PUBLICACION:
                 raise ValidationError(
                     {"detail": "El artículo ya cuenta con aval para publicación."}

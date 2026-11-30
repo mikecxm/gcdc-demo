@@ -243,6 +243,7 @@ class MyReviewerAssignmentsView(APIView):
                     "version_number": latest_version.version_number,
                     "article_status": assignment.article.status,
                     "evaluation": eval_data,
+                    "has_evaluated": bool(assignment.evaluations.all()),
                 }
             )
 

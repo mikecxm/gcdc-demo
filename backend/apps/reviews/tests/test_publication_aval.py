@@ -4,9 +4,12 @@ from rest_framework.test import APITestCase
 
 from apps.conferences.models import (
     Article,
+    ArticleReviewer,
     ArticleStatus,
     ArticleVersion,
     CoAuthor,
+    Decision,
+    Evaluation,
     PublicacionAval,
     ThematicLine,
     VersionStage,
@@ -51,6 +54,13 @@ class PublicationAvalEndpointTests(APITestCase):
             affiliation="Universidad del Valle",
             roles=[RoleName.COMITE],
         )
+        self.unassigned_committee = User.objects.create_user(
+            email="comite.sinrevision@univalle.edu.co",
+            password="Password123!",
+            full_name="Miembro sin evaluación",
+            affiliation="Universidad del Valle",
+            roles=[RoleName.COMITE],
+        )
         thematic_line = ThematicLine.objects.first() or ThematicLine.objects.create(
             name="Sistemas Distribuidos"
         )
@@ -68,6 +78,25 @@ class PublicationAvalEndpointTests(APITestCase):
             email=self.coauthor_committee.email,
             affiliation="Universidad del Valle",
         )
+        initial_version = ArticleVersion.objects.create(
+            article=self.article,
+            version_number=1,
+            stage=VersionStage.INICIAL,
+            pdf_url=f"articles/{self.article.id}/v1.pdf",
+        )
+        assignment = ArticleReviewer.objects.create(
+            article=self.article,
+            reviewer=self.committee,
+        )
+        Evaluation.objects.create(
+            version=initial_version,
+            assignment=assignment,
+            originality_score=4,
+            technical_quality_score=4,
+            relevance_score=4,
+            comments="Evaluación original del artículo para la prueba.",
+            decision=Decision.ACEPTADO,
+        )
         self.final_version = ArticleVersion.objects.create(
             article=self.article,
             version_number=2,
@@ -77,6 +106,15 @@ class PublicationAvalEndpointTests(APITestCase):
             copyrightpdf=f"articles/{self.article.id}/v2-copyright.pdf",
         )
         self.url = "/api/v1/reviews/publication-aval/"
+
+    def test_committee_member_who_did_not_evaluate_cannot_grant_approval(self):
+        self.client.force_authenticate(user=self.unassigned_committee)
+        response = self.client.post(
+            self.url, {"article_id": self.article.id, "is_approved": True}, format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(PublicacionAval.objects.filter(article=self.article).exists())
 
     def test_committee_approval_transitions_article_to_aval_publicacion(self):
         self.client.force_authenticate(user=self.committee)
