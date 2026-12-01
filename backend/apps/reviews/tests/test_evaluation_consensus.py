@@ -283,6 +283,7 @@ class EvaluateArticleConsensusTests(APITestCase):
         self.assertEqual(before.data[0]["article_id"], self.article.id)
         self.assertEqual(before.data[0]["version_id"], self.version.id)
         self.assertIsNone(before.data[0]["evaluation"])
+        self.assertFalse(before.data[0]["has_evaluated"])
 
         self.client.post(
             self.evaluate_url,
@@ -294,6 +295,18 @@ class EvaluateArticleConsensusTests(APITestCase):
         self.assertEqual(after.status_code, status.HTTP_200_OK)
         self.assertIsNotNone(after.data[0]["evaluation"])
         self.assertEqual(after.data[0]["evaluation"]["decision"], Decision.ACEPTADO)
+        self.assertTrue(after.data[0]["has_evaluated"])
+
+        later_version = ArticleVersion.objects.create(
+            article=self.article,
+            version_number=2,
+            pdf_url="https://storage.example.com/articles/v2.pdf",
+        )
+        after_later_version = self.client.get(assignments_url)
+        self.assertEqual(after_later_version.status_code, status.HTTP_200_OK)
+        self.assertEqual(after_later_version.data[0]["version_id"], later_version.id)
+        self.assertIsNone(after_later_version.data[0]["evaluation"])
+        self.assertTrue(after_later_version.data[0]["has_evaluated"])
 
     def test_article_evaluations_summary_endpoint(self):
         """GET /api/v1/reviews/articles/<id>/evaluations/summary/ reporta progreso y veredicto."""
