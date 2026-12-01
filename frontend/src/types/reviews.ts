@@ -1,3 +1,5 @@
+import type { ArticleStatus } from './article';
+
 export type EvaluationDecision = 'ACEPTADO' | 'RECHAZADO';
 export type EvaluationArticleStatus =
   | 'EN_REVISION'
@@ -25,8 +27,9 @@ export interface ReviewerAssignment {
   review_deadline: string;
   version_id: number;
   version_number: number;
-  article_status: EvaluationArticleStatus;
+  article_status: ArticleStatus;
   evaluation: ArticleEvaluation | null;
+  has_evaluated: boolean;
 }
 
 export interface SubmitEvaluationPayload {
