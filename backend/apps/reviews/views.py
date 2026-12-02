@@ -4,19 +4,36 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.conferences.models import Article, ArticleReviewer, ArticleStatus
+from apps.conferences.models import (
+    Article,
+    ArticleReviewer,
+    ArticleStatus,
+    ArticleVersion,
+    Conference,
+    Evaluation,
+)
+from apps.users.models import RoleName
 from apps.users.permissions import IsAdminOrCommittee
 
+from .permissions import IsAssignedReviewer
 from .serializers import (
+    EvaluationCreateSerializer,
+    EvaluationOutputSerializer,
+    PublicationAvalSerializer,
     ReviewerAssignmentInputSerializer,
     ReviewerAssignmentOutputSerializer,
     ReviewerSuggestionSerializer,
 )
-from .services import get_balanced_reviewer_suggestions, validate_reviewer_conflicts
+from .services import (
+    ConsensusDecisionService,
+    PublicationAvalService,
+    get_balanced_reviewer_suggestions,
+    validate_reviewer_conflicts,
+)
 
 
 AUTHOR_ASSIGNMENT_CONFLICT = (
-    "No puedes asignar jurados a un artículo del que eres autor responsable."
+    "No puedes asignar jurados a un artículo del que eres autor responsable (conflicto de interés)."
 )
 
 
@@ -131,4 +148,192 @@ class SuggestReviewersView(APIView):
         return Response(
             ReviewerSuggestionSerializer(candidates, many=True).data,
             status=status.HTTP_200_OK,
+        )
+
+
+class EvaluateArticleView(APIView):
+    """
+    GCDC-165 (HU-13): Registra la evaluación de un jurado asignado y actualiza
+    el estado del artículo cuando se completan los 3 votos.
+    """
+
+    permission_classes = [IsAuthenticated, IsAssignedReviewer]
+
+    def post(self, request):
+        serializer = EvaluationCreateSerializer(
+            data=request.data, context={"request": request}
+        )
+        serializer.is_valid(raise_exception=True)
+        validated = serializer.validated_data
+
+        evaluation, article_status, total_evaluations = (
+            ConsensusDecisionService.register_evaluation(
+                user=request.user,
+                version=validated["version"],
+                originality_score=validated["originality_score"],
+                technical_quality_score=validated["technical_quality_score"],
+                relevance_score=validated["relevance_score"],
+                comments=validated["comments"],
+                decision=validated["decision"],
+            )
+        )
+
+        data = EvaluationOutputSerializer(evaluation).data
+        data["article_status"] = article_status
+        data["total_evaluations"] = total_evaluations
+        return Response(data, status=status.HTTP_201_CREATED)
+
+
+class MyReviewerAssignmentsView(APIView):
+    """
+    HU-13: Lista las asignaciones de artículos del jurado autenticado junto con
+    su versión más reciente, fecha límite de evaluación y su evaluación (si existe).
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        deadline = (
+            Conference.objects.order_by("-event_start_date")
+            .values_list("evaluation_deadline", flat=True)
+            .first()
+        )
+        review_deadline = deadline.isoformat() if deadline else "2026-12-31"
+
+        assignments = (
+            ArticleReviewer.objects.filter(
+                reviewer=request.user,
+                article__is_enabled=True,
+            )
+            .select_related("article", "article__thematic_line")
+            .prefetch_related("article__versions", "evaluations")
+            .order_by("-assigned_at")
+        )
+
+        payload = []
+        for assignment in assignments:
+            versions = list(assignment.article.versions.all())
+            if not versions:
+                continue
+            latest_version = max(versions, key=lambda v: v.version_number)
+            evaluations = list(assignment.evaluations.all())
+
+            existing_eval = next(
+                (
+                    ev
+                    for ev in evaluations
+                    if ev.version_id == latest_version.id
+                ),
+                None,
+            )
+
+            eval_data = (
+                EvaluationOutputSerializer(existing_eval).data
+                if existing_eval is not None
+                else None
+            )
+
+            payload.append(
+                {
+                    "id": assignment.id,
+                    "article_id": assignment.article_id,
+                    "article_title": assignment.article.title,
+                    "thematic_line": assignment.article.thematic_line.name,
+                    "review_deadline": review_deadline,
+                    "version_id": latest_version.id,
+                    "version_number": latest_version.version_number,
+                    "article_status": assignment.article.status,
+                    "evaluation": eval_data,
+                    "has_evaluated": bool(evaluations),
+                }
+            )
+
+        return Response(payload, status=status.HTTP_200_OK)
+
+
+class ArticleEvaluationSummaryView(APIView):
+    """
+    HU-13: Resumen de progreso de evaluaciones de un artículo para mostrar en el detalle.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, article_id):
+        article = (
+            Article.objects.filter(pk=article_id, is_enabled=True)
+            .only("id", "status")
+            .first()
+        )
+        if article is None:
+            return Response(
+                {"detail": "Artículo no encontrado o deshabilitado."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        assigned_count = ArticleReviewer.objects.filter(article_id=article.id).count()
+        latest_version = (
+            ArticleVersion.objects.filter(article_id=article.id)
+            .order_by("-version_number")
+            .only("id")
+            .first()
+        )
+        completed_count = (
+            Evaluation.objects.filter(version_id=latest_version.id).count()
+            if latest_version is not None
+            else 0
+        )
+        verdict = (
+            article.status
+            if article.status in (ArticleStatus.ACEPTADO, ArticleStatus.RECHAZADO)
+            else None
+        )
+
+        return Response(
+            {
+                "article_id": article.id,
+                "assigned_count": assigned_count,
+                "completed_count": completed_count,
+                "verdict": verdict,
+                "article_status": article.status,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class PublicationAvalView(APIView):
+    """GCDC-173 (HU-15): Registra el aval de publicación del Comité Científico."""
+
+    permission_classes = [IsAuthenticated, IsAdminOrCommittee]
+
+    def post(self, request):
+        if request.headers.get("X-Active-Role") == RoleName.AUTOR:
+            return Response(
+                {
+                    "detail": (
+                        "No puedes otorgar aval de publicación con el rol activo AUTOR."
+                    )
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        serializer = PublicationAvalSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        validated = serializer.validated_data
+
+        approval, created, article_status = PublicationAvalService.record_approval(
+            user=request.user,
+            article_id=validated["article_id"],
+            is_approved=validated["is_approved"],
+        )
+
+        return Response(
+            {
+                "id": approval.id,
+                "article_id": approval.article_id,
+                "version_id": approval.version_id,
+                "is_approved": approval.is_approved,
+                "approved_at": approval.approved_at,
+                "article_status": article_status,
+            },
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )

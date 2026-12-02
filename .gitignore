@@ -25,8 +25,10 @@ backend/media/
 # Node / Frontend
 node_modules/
 dist/
+.qa-local/
 
 # Editor
 .vscode/
 .idea/
 *.DS_Store
+backend/qa-results/

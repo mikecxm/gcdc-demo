@@ -1,0 +1,663 @@
+INSUMO PARA IA: TABLA DE PRUEBAS Y RESULTADOS HU-13 / INFORME 2
+Fecha de la ejecución documentada: 29/11/2026 (America/Bogota).
+Rama: feature/hu-13-fe-evaluation.
+Commit de implementación: 1de9813.
+Main incorporado: 77a2c95.
+
+INSTRUCCIÓN PARA LA IA QUE GENERARÁ LA TABLA
+Construye una tabla en español con las columnas: ID, historia/alcance, tipo,
+caso, datos o pasos, resultado esperado, resultado observado, estado, duración
+y evidencia. Usa los 44 registros de este documento. Puedes crear una tabla
+principal con los 28 casos de HU-13 y un anexo con los 16 de regresión HU-12.
+No inventes pruebas, ejecuciones, métricas ni evidencias. Conserva el orden de
+los tres votos: A-A-R, A-R-A y R-A-A son casos diferentes. No presentes cada
+assert de una prueba como si fuera una ejecución Pytest independiente.
+Incluye un breve resumen y las limitaciones indicadas al final.
+
+FUENTE Y RESUMEN VERIFICADO
+Fuente primaria: backend/qa-results/hu13/informe2.html (pytest-html).
+Los nombres, estados y duraciones de los registros se extrajeron de ese HTML.
+Los pasos y resultados esperados se contrastaron con el código de las pruebas.
+Las afirmaciones observadas corresponden a aserciones que pasaron; no son
+transcripciones de respuestas HTTP guardadas individualmente en el reporte.
+Total: 44 aprobadas, 0 fallidas, 0 omitidas. Éxito de esta ejecución: 100 %.
+Duración global registrada en consola: 139,70 segundos.
+Desglose: 18 backend de evaluación HU-13 + 16 backend de asignación HU-12
+(regresión) + 10 funcionales E2E HU-13 en navegador.
+Evidencia visual: 10 PNG, también incrustados en el HTML autocontenido.
+Las duraciones por caso usan el formato redondeado del HTML; no deben
+sumarse para reconstruir la duración exacta global ni usarse como benchmark.
+
+ENTORNO Y EJECUCIÓN
+Python 3.14.6; Django 6.1.3; Pytest 9.2.0; pytest-django 4.14.0;
+Factory Boy 3.3.3; Selenium 4.54.0; pytest-html 4.2.0.
+Windows 11; Chrome headless real controlado mediante ChromeDriver.
+Backend y concurrencia: PostgreSQL local, base temporal test_gcdc_hu13_qa.
+Frontend real con Vite; backend real con Django live_server en puertos libres.
+No se simulan los endpoints de evaluación ni de descarga del PDF.
+Comando desde backend:
+  .venv/Scripts/python.exe qa_hu13.py --postgres-local --e2e
+Los datos de prueba son temporales y no usan las cuentas reales del proyecto.
+
+REGLA Y DATOS COMUNES
+A = voto ACEPTADO. R = voto RECHAZADO. Orden = jurado 1, jurado 2, jurado 3.
+Con uno o dos votos: EN_REVISION, incluso si ambos coinciden.
+Con tres votos: ACEPTADO si hay dos o tres A; RECHAZADO si hay cero o un A.
+EN_REVISION es el nombre persistido equivalente a EN_EVALUACION del enunciado;
+no se renombró ese estado en la base de datos.
+Cada caso parte de un artículo con una versión y tres jurados asignados.
+Rúbrica válida parametrizada: originalidad 4.0, calidad técnica 4.0,
+pertinencia 4.0, comentario de más de 30 caracteres y decisión A o R.
+Algunos casos APITestCase existentes usan 4.5, 4.0 y 5.0 respectivamente.
+
+COMPROBACIONES COMUNES DE LAS OCHO PERMUTACIONES BACKEND
+Cada voto responde HTTP 201; los contadores progresan 1, 2 y 3; el estado
+de la respuesta coincide con el persistido. No hay auditoría de estado con
+uno o dos votos. Tras el tercero existe exactamente una auditoría status,
+old_value EN_REVISION y new_value igual al dictamen final.
+
+COMPROBACIONES COMUNES DE LOS DIEZ CASOS E2E
+Se abre la interfaz de evaluaciones como jurado asignado con JWT real.
+Se abre el modal y se verifica que el visor recibe un blob de tipo
+application/pdf, con cabecera %PDF-, sin alerta de error PDF y sin entradas
+de consola que contengan CORS. Se usa un PDF válido de una página en blanco.
+En los ocho casos felices, cada uno de los tres jurados completa y envía su
+rúbrica por UI, acepta el diálogo de confirmación y ve Evaluación enviada;
+el botón de envío deja de existir. Tras los votos 1 y 2 no aparece badge de
+dictamen final y la BD permanece EN_REVISION. Tras el tercero aparece
+Aceptado o Rechazado, permanece al recargar y se comprueba la auditoría.
+En las dos pruebas negativas, el envío queda deshabilitado, existe una alerta
+de validación y la BD conserva cero evaluaciones.
+
+REGISTROS INDIVIDUALES (44)
+ID: QA-01
+Alcance: HU-13
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Consenso A-A-A
+Datos/pasos: Votos ordenados: ACEPTADO, ACEPTADO, ACEPTADO; mayoría 3-0 (aceptaciones-rechazos).
+Resultado esperado: EN_REVISION después de votos 1 y 2; ACEPTADO después del tercero. Se cumplen todas las comprobaciones comunes backend, incluidos HTTP 201, conteos y auditoría única.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 00:00:02
+Identificador técnico: apps/reviews/tests/test_evaluation_consensus.py::test_all_eight_consensus_permutations[ACEPTADO-ACEPTADO-ACEPTADO]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-02
+Alcance: HU-13
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Consenso A-A-R
+Datos/pasos: Votos ordenados: ACEPTADO, ACEPTADO, RECHAZADO; mayoría 2-1 (aceptaciones-rechazos).
+Resultado esperado: EN_REVISION después de votos 1 y 2; ACEPTADO después del tercero. Se cumplen todas las comprobaciones comunes backend, incluidos HTTP 201, conteos y auditoría única.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 71 ms
+Identificador técnico: apps/reviews/tests/test_evaluation_consensus.py::test_all_eight_consensus_permutations[ACEPTADO-ACEPTADO-RECHAZADO]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-03
+Alcance: HU-13
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Consenso A-R-A
+Datos/pasos: Votos ordenados: ACEPTADO, RECHAZADO, ACEPTADO; mayoría 2-1 (aceptaciones-rechazos).
+Resultado esperado: EN_REVISION después de votos 1 y 2; ACEPTADO después del tercero. Se cumplen todas las comprobaciones comunes backend, incluidos HTTP 201, conteos y auditoría única.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 68 ms
+Identificador técnico: apps/reviews/tests/test_evaluation_consensus.py::test_all_eight_consensus_permutations[ACEPTADO-RECHAZADO-ACEPTADO]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-04
+Alcance: HU-13
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Consenso A-R-R
+Datos/pasos: Votos ordenados: ACEPTADO, RECHAZADO, RECHAZADO; mayoría 1-2 (aceptaciones-rechazos).
+Resultado esperado: EN_REVISION después de votos 1 y 2; RECHAZADO después del tercero. Se cumplen todas las comprobaciones comunes backend, incluidos HTTP 201, conteos y auditoría única.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 69 ms
+Identificador técnico: apps/reviews/tests/test_evaluation_consensus.py::test_all_eight_consensus_permutations[ACEPTADO-RECHAZADO-RECHAZADO]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-05
+Alcance: HU-13
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Consenso R-A-A
+Datos/pasos: Votos ordenados: RECHAZADO, ACEPTADO, ACEPTADO; mayoría 2-1 (aceptaciones-rechazos).
+Resultado esperado: EN_REVISION después de votos 1 y 2; ACEPTADO después del tercero. Se cumplen todas las comprobaciones comunes backend, incluidos HTTP 201, conteos y auditoría única.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 68 ms
+Identificador técnico: apps/reviews/tests/test_evaluation_consensus.py::test_all_eight_consensus_permutations[RECHAZADO-ACEPTADO-ACEPTADO]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-06
+Alcance: HU-13
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Consenso R-A-R
+Datos/pasos: Votos ordenados: RECHAZADO, ACEPTADO, RECHAZADO; mayoría 1-2 (aceptaciones-rechazos).
+Resultado esperado: EN_REVISION después de votos 1 y 2; RECHAZADO después del tercero. Se cumplen todas las comprobaciones comunes backend, incluidos HTTP 201, conteos y auditoría única.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 69 ms
+Identificador técnico: apps/reviews/tests/test_evaluation_consensus.py::test_all_eight_consensus_permutations[RECHAZADO-ACEPTADO-RECHAZADO]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-07
+Alcance: HU-13
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Consenso R-R-A
+Datos/pasos: Votos ordenados: RECHAZADO, RECHAZADO, ACEPTADO; mayoría 1-2 (aceptaciones-rechazos).
+Resultado esperado: EN_REVISION después de votos 1 y 2; RECHAZADO después del tercero. Se cumplen todas las comprobaciones comunes backend, incluidos HTTP 201, conteos y auditoría única.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 68 ms
+Identificador técnico: apps/reviews/tests/test_evaluation_consensus.py::test_all_eight_consensus_permutations[RECHAZADO-RECHAZADO-ACEPTADO]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-08
+Alcance: HU-13
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Consenso R-R-R
+Datos/pasos: Votos ordenados: RECHAZADO, RECHAZADO, RECHAZADO; mayoría 0-3 (aceptaciones-rechazos).
+Resultado esperado: EN_REVISION después de votos 1 y 2; RECHAZADO después del tercero. Se cumplen todas las comprobaciones comunes backend, incluidos HTTP 201, conteos y auditoría única.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 78 ms
+Identificador técnico: apps/reviews/tests/test_evaluation_consensus.py::test_all_eight_consensus_permutations[RECHAZADO-RECHAZADO-RECHAZADO]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-09
+Alcance: HU-13
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Consultar el resumen antes y después de tres votos A-R-A
+Datos/pasos: Consultar el resumen antes y después de tres votos A-R-A.
+Resultado esperado: HTTP 200; inicialmente 3 asignados, 0 completados y sin veredicto; al final 3 completados y ACEPTADO.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 98 ms
+Identificador técnico: apps/reviews/tests/test_evaluation_consensus.py::EvaluateArticleConsensusTests::test_article_evaluations_summary_endpoint
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-10
+Alcance: HU-13
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Enviar A-A-R mediante la API
+Datos/pasos: Enviar A-A-R mediante la API.
+Resultado esperado: Tres HTTP 201; EN_REVISION tras votos 1 y 2; ACEPTADO tras el tercero; contadores 1, 2 y 3.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 67 ms
+Identificador técnico: apps/reviews/tests/test_evaluation_consensus.py::EvaluateArticleConsensusTests::test_consensus_accepted_two_of_three
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-11
+Alcance: HU-13
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Enviar R-R-A mediante la API
+Datos/pasos: Enviar R-R-A mediante la API.
+Resultado esperado: Tres HTTP 201; EN_REVISION tras votos 1 y 2; RECHAZADO tras el tercero; contadores 1, 2 y 3.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 75 ms
+Identificador técnico: apps/reviews/tests/test_evaluation_consensus.py::EvaluateArticleConsensusTests::test_consensus_rejected_two_of_three
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-12
+Alcance: HU-13
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Un mismo jurado envía aceptación y vuelve a enviar rechazo sobre la misma versión
+Datos/pasos: Un mismo jurado envía aceptación y vuelve a enviar rechazo sobre la misma versión.
+Resultado esperado: Primer envío HTTP 201; segundo HTTP 400; permanece un solo voto y estado EN_REVISION.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 48 ms
+Identificador técnico: apps/reviews/tests/test_evaluation_consensus.py::EvaluateArticleConsensusTests::test_duplicate_vote_returns_400_without_altering_state
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-13
+Alcance: HU-13
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Consultar asignaciones antes y después de votar
+Datos/pasos: Consultar asignaciones antes y después de votar.
+Resultado esperado: HTTP 200; una asignación con artículo/versión correctos; evaluación inicialmente nula y luego con decisión ACEPTADO.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 53 ms
+Identificador técnico: apps/reviews/tests/test_evaluation_consensus.py::EvaluateArticleConsensusTests::test_my_reviewer_assignments_endpoint
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-14
+Alcance: HU-13
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Usuario COMITE no asignado intenta evaluar
+Datos/pasos: Usuario COMITE no asignado intenta evaluar.
+Resultado esperado: HTTP 403 y cero evaluaciones persistidas.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 28 ms
+Identificador técnico: apps/reviews/tests/test_evaluation_consensus.py::EvaluateArticleConsensusTests::test_non_assigned_user_receives_403
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-15
+Alcance: HU-13
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Enviar A-R-A mediante la API
+Datos/pasos: Enviar A-R-A mediante la API.
+Resultado esperado: Tres HTTP 201; el empate de los dos primeros votos conserva EN_REVISION; tercer voto fija ACEPTADO.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 69 ms
+Identificador técnico: apps/reviews/tests/test_evaluation_consensus.py::EvaluateArticleConsensusTests::test_tied_first_two_votes_keep_article_in_review
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-16
+Alcance: HU-13
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Enviar tres solicitudes inválidas: originalidad 6.0; comentario Muy corto.; decisión AVALADO
+Datos/pasos: Enviar tres solicitudes inválidas: originalidad 6.0; comentario Muy corto.; decisión AVALADO.
+Resultado esperado: HTTP 400 para cada solicitud. Son tres comprobaciones dentro de una sola prueba Pytest.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 34 ms
+Identificador técnico: apps/reviews/tests/test_evaluation_consensus.py::EvaluateArticleConsensusTests::test_validation_rejects_invalid_scores_short_comments_and_invalid_decision
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-17
+Alcance: HU-12 (regresión)
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Administrador asigna exactamente tres jurados elegibles
+Datos/pasos: Administrador asigna exactamente tres jurados elegibles.
+Resultado esperado: HTTP 200; tres asignaciones persistidas con los IDs esperados y artículo EN_REVISION.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 150 ms
+Identificador técnico: apps/reviews/tests/test_reviewer_assignment.py::AssignReviewersTests::test_assign_3_valid_reviewers_success
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-18
+Alcance: HU-12 (regresión)
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Intentar asignar al autor responsable como jurado
+Datos/pasos: Intentar asignar al autor responsable como jurado.
+Resultado esperado: HTTP 400; artículo conserva POSTULADO y no se crean asignaciones.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 45 ms
+Identificador técnico: apps/reviews/tests/test_reviewer_assignment.py::AssignReviewersTests::test_assign_author_as_reviewer_returns_400
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-19
+Alcance: HU-12 (regresión)
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Intentar asignar a un coautor como jurado
+Datos/pasos: Intentar asignar a un coautor como jurado.
+Resultado esperado: HTTP 400 y artículo conserva POSTULADO.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 43 ms
+Identificador técnico: apps/reviews/tests/test_reviewer_assignment.py::AssignReviewersTests::test_assign_coauthor_as_reviewer_returns_400
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-20
+Alcance: HU-12 (regresión)
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Enviar IDs repetidos entre los tres jurados propuestos
+Datos/pasos: Enviar IDs repetidos entre los tres jurados propuestos.
+Resultado esperado: HTTP 400.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 34 ms
+Identificador técnico: apps/reviews/tests/test_reviewer_assignment.py::AssignReviewersTests::test_assign_duplicate_reviewer_ids_returns_400
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-21
+Alcance: HU-12 (regresión)
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Intentar asignar menos de tres jurados
+Datos/pasos: Intentar asignar menos de tres jurados.
+Resultado esperado: HTTP 400.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 33 ms
+Identificador técnico: apps/reviews/tests/test_reviewer_assignment.py::AssignReviewersTests::test_assign_less_than_3_reviewers_returns_400
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-22
+Alcance: HU-12 (regresión)
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Intentar asignar más de tres jurados
+Datos/pasos: Intentar asignar más de tres jurados.
+Resultado esperado: HTTP 400.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 33 ms
+Identificador técnico: apps/reviews/tests/test_reviewer_assignment.py::AssignReviewersTests::test_assign_more_than_3_reviewers_returns_400
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-23
+Alcance: HU-12 (regresión)
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Intentar asignar a un usuario con solo rol AUTOR
+Datos/pasos: Intentar asignar a un usuario con solo rol AUTOR.
+Resultado esperado: HTTP 400.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 44 ms
+Identificador técnico: apps/reviews/tests/test_reviewer_assignment.py::AssignReviewersTests::test_assign_non_committee_user_returns_400
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-24
+Alcance: HU-12 (regresión)
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Reasignar jurados a un artículo que ya tiene tres
+Datos/pasos: Reasignar jurados a un artículo que ya tiene tres.
+Resultado esperado: HTTP 400 y mensaje indicando que ya tiene tres jurados.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 36 ms
+Identificador técnico: apps/reviews/tests/test_reviewer_assignment.py::AssignReviewersTests::test_assign_to_article_already_with_3_reviewers_returns_400
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-25
+Alcance: HU-12 (regresión)
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Intentar asignar jurados a un artículo ACEPTADO
+Datos/pasos: Intentar asignar jurados a un artículo ACEPTADO.
+Resultado esperado: HTTP 400 y mensaje indicando que se requiere POSTULADO.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 58 ms
+Identificador técnico: apps/reviews/tests/test_reviewer_assignment.py::AssignReviewersTests::test_assign_to_article_not_in_postulado_returns_400
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-26
+Alcance: HU-12 (regresión)
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Intentar asignar jurados a un artículo inexistente
+Datos/pasos: Intentar asignar jurados a un artículo inexistente.
+Resultado esperado: HTTP 404.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 34 ms
+Identificador técnico: apps/reviews/tests/test_reviewer_assignment.py::AssignReviewersTests::test_assign_to_nonexistent_article_returns_404
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-27
+Alcance: HU-12 (regresión)
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Usuario con solo rol AUTOR intenta asignar jurados
+Datos/pasos: Usuario con solo rol AUTOR intenta asignar jurados.
+Resultado esperado: HTTP 403.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 35 ms
+Identificador técnico: apps/reviews/tests/test_reviewer_assignment.py::AssignReviewersTests::test_author_cannot_assign_reviewers
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-28
+Alcance: HU-12 (regresión)
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Usuario COMITE que es autor del artículo consulta sugerencias e intenta asignar jurados
+Datos/pasos: Usuario COMITE que es autor del artículo consulta sugerencias e intenta asignar jurados.
+Resultado esperado: Ambas solicitudes HTTP 403; mensaje de conflicto de interés; permanece POSTULADO sin asignaciones.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 41 ms
+Identificador técnico: apps/reviews/tests/test_reviewer_assignment.py::AssignReviewersTests::test_committee_author_cannot_suggest_or_assign_jurors_to_own_article
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-29
+Alcance: HU-12 (regresión)
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Un miembro del comité asigna tres jurados elegibles
+Datos/pasos: Un miembro del comité asigna tres jurados elegibles.
+Resultado esperado: HTTP 200 y artículo EN_REVISION.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 46 ms
+Identificador técnico: apps/reviews/tests/test_reviewer_assignment.py::AssignReviewersTests::test_committee_can_assign_reviewers
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-30
+Alcance: HU-12 (regresión)
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Consultar sugerencias de jurados con un coautor registrado
+Datos/pasos: Consultar sugerencias de jurados con un coautor registrado.
+Resultado esperado: HTTP 200; se excluyen el autor y el comité con email de coautor; se incluyen los tres candidatos elegibles comprobados.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 41 ms
+Identificador técnico: apps/reviews/tests/test_reviewer_assignment.py::AssignReviewersTests::test_suggest_reviewers_excludes_conflicts
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-31
+Alcance: HU-12 (regresión)
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Consultar sugerencias cuando un candidato ya tiene dos artículos
+Datos/pasos: Consultar sugerencias cuando un candidato ya tiene dos artículos.
+Resultado esperado: HTTP 200; carga en orden ascendente; candidato precargado informa dos asignaciones.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 40 ms
+Identificador técnico: apps/reviews/tests/test_reviewer_assignment.py::AssignReviewersTests::test_suggest_reviewers_ordered_by_least_assignments
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-32
+Alcance: HU-12 (regresión)
+Tipo: Integración backend — Pytest/Django/APIClient
+Caso: Usuario anónimo intenta asignar jurados
+Datos/pasos: Usuario anónimo intenta asignar jurados.
+Resultado esperado: HTTP 401.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 32 ms
+Identificador técnico: apps/reviews/tests/test_reviewer_assignment.py::AssignReviewersTests::test_unauthenticated_request_returns_401
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-33
+Alcance: HU-13
+Tipo: Integración concurrente — tres hilos/APIClient/PostgreSQL
+Caso: Tres jurados envían simultáneamente
+Datos/pasos: Tres hilos sincronizados mediante Barrier; todos envían ACEPTADO; tres asignaciones distintas de la misma versión.
+Resultado esperado: Tres HTTP 201; tres evaluaciones; estado ACEPTADO; una sola auditoría de estado.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 469 ms
+Identificador técnico: apps/reviews/tests/test_evaluation_consensus.py::test_concurrent_submissions[three-reviewers]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-34
+Alcance: HU-13
+Tipo: Integración concurrente — tres hilos/APIClient/PostgreSQL
+Caso: Tres envíos simultáneos del mismo jurado
+Datos/pasos: Tres hilos sincronizados mediante Barrier; todos envían ACEPTADO; misma asignación y versión.
+Resultado esperado: Un HTTP 201 y dos HTTP 400; una evaluación; estado EN_REVISION; cero auditorías de estado.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 517 ms
+Identificador técnico: apps/reviews/tests/test_evaluation_consensus.py::test_concurrent_submissions[duplicate-reviewer]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+
+ID: QA-35
+Alcance: HU-13
+Tipo: Funcional E2E — Selenium/Chrome
+Caso: Rúbrica sin Pertinencia
+Datos/pasos: Completar originalidad y calidad técnica con 4 y comentario válido; dejar Pertinencia vacía.
+Resultado esperado: Botón Enviar deshabilitado, alerta de validación visible y cero evaluaciones en BD; se cumplen las comprobaciones comunes de PDF/CORS.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 00:00:08
+Identificador técnico: tests_e2e/test_hu13_evaluation_consensus.py::test_invalid_rubric_blocks_submission[missing-relevance]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+Captura: backend/qa-results/hu13/test_invalid_rubric_blocks_submission_missing-relevance_.png
+
+ID: QA-36
+Alcance: HU-13
+Tipo: Funcional E2E — Selenium/Chrome
+Caso: Comentario menor de 30 caracteres
+Datos/pasos: Completar las tres puntuaciones con 4; escribir Corto como comentario (5 caracteres).
+Resultado esperado: Botón Enviar deshabilitado, alerta de validación visible y cero evaluaciones en BD; se cumplen las comprobaciones comunes de PDF/CORS.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 00:00:08
+Identificador técnico: tests_e2e/test_hu13_evaluation_consensus.py::test_invalid_rubric_blocks_submission[short-comment]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+Captura: backend/qa-results/hu13/test_invalid_rubric_blocks_submission_short-comment_.png
+
+ID: QA-37
+Alcance: HU-13
+Tipo: Funcional E2E — Selenium/Chrome
+Caso: Consenso A-A-A
+Datos/pasos: Votos ordenados: ACEPTADO, ACEPTADO, ACEPTADO; mayoría 3-0 (aceptaciones-rechazos).
+Resultado esperado: EN_REVISION después de votos 1 y 2; ACEPTADO después del tercero. Se cumplen todas las comprobaciones comunes E2E, incluido dictamen visible, recarga, bloqueo tras envío y auditoría.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 00:00:15
+Identificador técnico: tests_e2e/test_hu13_evaluation_consensus.py::test_consensus_from_reviewer_interface[ACEPTADO-ACEPTADO-ACEPTADO]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+Captura: backend/qa-results/hu13/test_consensus_from_reviewer_interface_ACEPTADO-ACEPTADO-ACEPTADO_.png
+
+ID: QA-38
+Alcance: HU-13
+Tipo: Funcional E2E — Selenium/Chrome
+Caso: Consenso A-A-R
+Datos/pasos: Votos ordenados: ACEPTADO, ACEPTADO, RECHAZADO; mayoría 2-1 (aceptaciones-rechazos).
+Resultado esperado: EN_REVISION después de votos 1 y 2; ACEPTADO después del tercero. Se cumplen todas las comprobaciones comunes E2E, incluido dictamen visible, recarga, bloqueo tras envío y auditoría.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 00:00:14
+Identificador técnico: tests_e2e/test_hu13_evaluation_consensus.py::test_consensus_from_reviewer_interface[ACEPTADO-ACEPTADO-RECHAZADO]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+Captura: backend/qa-results/hu13/test_consensus_from_reviewer_interface_ACEPTADO-ACEPTADO-RECHAZADO_.png
+
+ID: QA-39
+Alcance: HU-13
+Tipo: Funcional E2E — Selenium/Chrome
+Caso: Consenso A-R-A
+Datos/pasos: Votos ordenados: ACEPTADO, RECHAZADO, ACEPTADO; mayoría 2-1 (aceptaciones-rechazos).
+Resultado esperado: EN_REVISION después de votos 1 y 2; ACEPTADO después del tercero. Se cumplen todas las comprobaciones comunes E2E, incluido dictamen visible, recarga, bloqueo tras envío y auditoría.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 00:00:14
+Identificador técnico: tests_e2e/test_hu13_evaluation_consensus.py::test_consensus_from_reviewer_interface[ACEPTADO-RECHAZADO-ACEPTADO]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+Captura: backend/qa-results/hu13/test_consensus_from_reviewer_interface_ACEPTADO-RECHAZADO-ACEPTADO_.png
+
+ID: QA-40
+Alcance: HU-13
+Tipo: Funcional E2E — Selenium/Chrome
+Caso: Consenso A-R-R
+Datos/pasos: Votos ordenados: ACEPTADO, RECHAZADO, RECHAZADO; mayoría 1-2 (aceptaciones-rechazos).
+Resultado esperado: EN_REVISION después de votos 1 y 2; RECHAZADO después del tercero. Se cumplen todas las comprobaciones comunes E2E, incluido dictamen visible, recarga, bloqueo tras envío y auditoría.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 00:00:15
+Identificador técnico: tests_e2e/test_hu13_evaluation_consensus.py::test_consensus_from_reviewer_interface[ACEPTADO-RECHAZADO-RECHAZADO]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+Captura: backend/qa-results/hu13/test_consensus_from_reviewer_interface_ACEPTADO-RECHAZADO-RECHAZADO_.png
+
+ID: QA-41
+Alcance: HU-13
+Tipo: Funcional E2E — Selenium/Chrome
+Caso: Consenso R-A-A
+Datos/pasos: Votos ordenados: RECHAZADO, ACEPTADO, ACEPTADO; mayoría 2-1 (aceptaciones-rechazos).
+Resultado esperado: EN_REVISION después de votos 1 y 2; ACEPTADO después del tercero. Se cumplen todas las comprobaciones comunes E2E, incluido dictamen visible, recarga, bloqueo tras envío y auditoría.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 00:00:14
+Identificador técnico: tests_e2e/test_hu13_evaluation_consensus.py::test_consensus_from_reviewer_interface[RECHAZADO-ACEPTADO-ACEPTADO]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+Captura: backend/qa-results/hu13/test_consensus_from_reviewer_interface_RECHAZADO-ACEPTADO-ACEPTADO_.png
+
+ID: QA-42
+Alcance: HU-13
+Tipo: Funcional E2E — Selenium/Chrome
+Caso: Consenso R-A-R
+Datos/pasos: Votos ordenados: RECHAZADO, ACEPTADO, RECHAZADO; mayoría 1-2 (aceptaciones-rechazos).
+Resultado esperado: EN_REVISION después de votos 1 y 2; RECHAZADO después del tercero. Se cumplen todas las comprobaciones comunes E2E, incluido dictamen visible, recarga, bloqueo tras envío y auditoría.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 00:00:15
+Identificador técnico: tests_e2e/test_hu13_evaluation_consensus.py::test_consensus_from_reviewer_interface[RECHAZADO-ACEPTADO-RECHAZADO]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+Captura: backend/qa-results/hu13/test_consensus_from_reviewer_interface_RECHAZADO-ACEPTADO-RECHAZADO_.png
+
+ID: QA-43
+Alcance: HU-13
+Tipo: Funcional E2E — Selenium/Chrome
+Caso: Consenso R-R-A
+Datos/pasos: Votos ordenados: RECHAZADO, RECHAZADO, ACEPTADO; mayoría 1-2 (aceptaciones-rechazos).
+Resultado esperado: EN_REVISION después de votos 1 y 2; RECHAZADO después del tercero. Se cumplen todas las comprobaciones comunes E2E, incluido dictamen visible, recarga, bloqueo tras envío y auditoría.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 00:00:15
+Identificador técnico: tests_e2e/test_hu13_evaluation_consensus.py::test_consensus_from_reviewer_interface[RECHAZADO-RECHAZADO-ACEPTADO]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+Captura: backend/qa-results/hu13/test_consensus_from_reviewer_interface_RECHAZADO-RECHAZADO-ACEPTADO_.png
+
+ID: QA-44
+Alcance: HU-13
+Tipo: Funcional E2E — Selenium/Chrome
+Caso: Consenso R-R-R
+Datos/pasos: Votos ordenados: RECHAZADO, RECHAZADO, RECHAZADO; mayoría 0-3 (aceptaciones-rechazos).
+Resultado esperado: EN_REVISION después de votos 1 y 2; RECHAZADO después del tercero. Se cumplen todas las comprobaciones comunes E2E, incluido dictamen visible, recarga, bloqueo tras envío y auditoría.
+Resultado observado: Las aserciones descritas pasaron en la ejecución documentada.
+Estado: APROBADA (Passed).
+Duración reportada: 00:00:15
+Identificador técnico: tests_e2e/test_hu13_evaluation_consensus.py::test_consensus_from_reviewer_interface[RECHAZADO-RECHAZADO-RECHAZADO]
+Evidencia: backend/qa-results/hu13/informe2.html; registro exacto indicado en Identificador técnico.
+Captura: backend/qa-results/hu13/test_consensus_from_reviewer_interface_RECHAZADO-RECHAZADO-RECHAZADO_.png
+
+EVALUACIÓN DE LOS CRITERIOS DE ACEPTACIÓN
+1. Ocho permutaciones de mayoría: verificado en backend y en Selenium.
+2. Estado intermedio con uno y dos votos: verificado, con nombre EN_REVISION.
+3. No asignado HTTP 403 y duplicado HTTP 400: verificado en API.
+4. PDF sin errores CORS: verificado en el entorno local descrito.
+5. Pertinencia vacía y comentario corto: verificado en UI; botón bloqueado y alerta.
+6. Envío desde UI, Evaluación enviada, formulario bloqueado y dictamen visible:
+   verificado para las ocho secuencias; persistencia visible al recargar.
+7. Concurrencia: dos escenarios aprobados con bloqueo de filas en PostgreSQL.
+8. Reporte HTML y capturas automáticas: 10 capturas adjuntas y 10 PNG locales.
+9. Auditoría: verificada en ArticleMetadataAudit, campo status, valores previo
+   y nuevo; una sola fila al finalizar el consenso. No es un archivo de log.
+
+LÍMITES DE LA CONCLUSIÓN (CONSERVAR EN EL INFORME)
+- El 100 % es de las 44 pruebas ejecutadas; no es 100 % de cobertura de código.
+  No se midió cobertura de líneas, ramas ni mutaciones.
+- Hubo Selenium real. La sesión se establece con JWT firmados en localStorage;
+  no se automatizaron el formulario de login, contraseña ni CAPTCHA.
+- El PDF es de prueba y se sirve desde almacenamiento local. No se verificaron
+  Supabase, sus políticas CORS, archivos de producción ni redes externas.
+- Se comprueban visor, blob y cabecera PDF; no hay comparación visual automática
+  de páginas ni validación del contenido académico del documento.
+- Las capturas automáticas se toman al finalizar cada caso. Los casos felices
+  muestran la vista final; no hay una captura de cada paso o de cada voto.
+- Los tres votos E2E se envían secuencialmente. La simultaneidad se ensaya en
+  backend con tres hilos y dos escenarios (aceptación unánime y voto duplicado).
+  No hubo estrés prolongado, votaciones concurrentes mixtas exhaustivas, pruebas
+  distribuidas ni demostración formal de ausencia universal de condiciones de carrera.
+- Solo se ejecutó Chrome headless en Windows; no se certifican otros navegadores,
+  dispositivos, tamaños de pantalla ni accesibilidad integral.
+- Las pruebas APITestCase heredan de Django TestCase mediante DRF; las nuevas
+  permutaciones son funciones Pytest de integración. No se presenta esta suite
+  como una batería separada de pruebas unitarias puras con dependencias aisladas.
+- La ejecución final tuvo seis advertencias de deprecación de configuración de
+  correo de Django. No fueron fallos ni omisiones. Build y lint finalizaron
+  correctamente; hubo advertencias de bundle/lint, por lo que no corresponde
+  afirmar que el proyecto entero está libre de advertencias.
+- Los reportes y PNG están en qa-results, ignorado por Git; son evidencia local.
+  Adjuntar el HTML autocontenido al Informe 2 para conservar/compartir la evidencia.
+- Dictamen honesto: los criterios funcionales descritos quedaron aprobados en
+  el entorno probado. Una ejecución verde no justifica afirmar perfección absoluta.
+
+ARCHIVOS PARA TRAZABILIDAD
+backend/apps/reviews/tests/test_evaluation_consensus.py
+backend/apps/reviews/tests/test_reviewer_assignment.py
+backend/apps/reviews/tests/factories.py
+backend/tests_e2e/test_hu13_evaluation_consensus.py
+backend/tests_e2e/conftest.py
+backend/apps/reviews/services.py
+frontend/src/components/reviews/ArticleEvaluationModal.tsx
+backend/config/settings_qa.py
+backend/qa_hu13.py
+docs/HU13_QA.txt

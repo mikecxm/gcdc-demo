@@ -3,6 +3,8 @@ import { UserRound } from 'lucide-react';
 import { UserProfileForm } from './components/users/UserProfileForm';
 import { apiClient } from './services/api';
 import { ReviewerAssignmentPanel } from './components/articles/ReviewerAssignmentPanel';
+import { FinalSubmissionView } from './components/articles/FinalSubmissionView';
+import { PublicationAvalView } from './components/articles/PublicationAvalView';
 import { ReviewerAssignmentsView } from './components/reviews/ReviewerAssignmentsView';
 import { useState, useEffect } from 'react';
 import { UserListView } from './components/users/UserListView';
@@ -41,6 +43,7 @@ function App() {
   const user = session ? { full_name: session.fullName } : null;
   const role = session?.activeRole;
   const canManageUsers = session?.roles.some((userRole) => userRole === 'ADMIN' || userRole === 'COMITE');
+  const canAccessPublicationAval = role === 'COMITE';
 
   // Estados de navegación y vistas
   const [currentView, setCurrentView] = useState(() => {
@@ -51,6 +54,9 @@ function App() {
       return 'workspace';
     }
     if (hash === '#usuarios' || path.includes('/usuarios') || path.includes('/users')) {
+      return 'workspace';
+    }
+    if (hash === '#entrega-final' || hash === '#aval-publicacion') {
       return 'workspace';
     }
     return 'workspace'; // Por defecto iniciamos en el Workspace para visualizar de inmediato el Catálogo
@@ -67,6 +73,12 @@ function App() {
     }
     if (hash === '#evaluaciones') {
       return 'evaluaciones';
+    }
+    if (hash === '#entrega-final') {
+      return role === 'AUTOR' ? 'entrega-final' : 'articulos';
+    }
+    if (hash === '#aval-publicacion') {
+      return canAccessPublicationAval ? 'aval-publicacion' : 'articulos';
     }
     return 'articulos'; // Pestaña de artículos por defecto
   });
@@ -92,14 +104,25 @@ function App() {
       } else if (hash === '#evaluaciones') {
         setCurrentView('workspace');
         setWorkspaceTab('evaluaciones');
+      } else if (hash === '#entrega-final') {
+        setCurrentView('workspace');
+        setWorkspaceTab(role === 'AUTOR' ? 'entrega-final' : 'articulos');
+      } else if (hash === '#aval-publicacion') {
+        setCurrentView('workspace');
+        setWorkspaceTab(canAccessPublicationAval ? 'aval-publicacion' : 'articulos');
+        if (!canAccessPublicationAval) window.location.hash = '#articulos';
       } else if (hash === '#registro' || hash === '#public') {
         setCurrentView('public');
+        return;
+      }
+      if (hash === '#entrega-final' && role !== 'AUTOR') {
+        window.location.hash = '#articulos';
       }
     };
 
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
-  }, [canAccessReviewerAssignment]);
+  }, [canAccessPublicationAval, canAccessReviewerAssignment, role]);
 
   const navigateTo = (view, tab) => {
     setIsSubmissionOpen(false);
@@ -121,7 +144,9 @@ function App() {
     setIsSubmissionOpen(false);
     if (
       (workspaceTab === 'evaluaciones' && nextRole !== 'COMITE') ||
-      (workspaceTab === 'jurados' && nextRole === 'AUTOR')
+      (workspaceTab === 'jurados' && nextRole === 'AUTOR') ||
+      (workspaceTab === 'entrega-final' && nextRole !== 'AUTOR') ||
+      (workspaceTab === 'aval-publicacion' && nextRole !== 'COMITE')
     ) {
       setWorkspaceTab('articulos');
       window.location.hash = '#articulos';
@@ -321,6 +346,38 @@ function App() {
                 </div>
               </button>
 
+              {role === 'AUTOR' && (
+                <button
+                  type="button"
+                  onClick={() => navigateTo('workspace', 'entrega-final')}
+                  data-testid="hu15-nav-final-submission-btn"
+                  className={`w-full flex items-center justify-start px-3 py-2 rounded-xl font-medium text-left transition-colors ${
+                    workspaceTab === 'entrega-final'
+                      ? 'bg-indigo-50 text-indigo-700 font-semibold shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <svg
+                      className={`w-4 h-4 ${
+                        workspaceTab === 'entrega-final' ? 'text-indigo-600' : 'text-slate-400'
+                      }`}
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="2"
+                        d="M12 16V4m0 0L8 8m4-4 4 4M4 16v4h16v-4"
+                      />
+                    </svg>
+                    <span>Entrega final</span>
+                  </div>
+                </button>
+              )}
+
               {/* Ítem: Directorio de Usuarios */}
               <button
                 type="button"
@@ -415,6 +472,40 @@ function App() {
                 </button>
               )}
 
+              {canAccessPublicationAval && (
+                <button
+                  type="button"
+                  onClick={() => navigateTo('workspace', 'aval-publicacion')}
+                  data-testid="hu15-nav-publication-aval-btn"
+                  className={`w-full flex items-center justify-start px-3 py-2 rounded-xl font-medium text-left transition-colors ${
+                    workspaceTab === 'aval-publicacion'
+                      ? 'bg-indigo-50 text-indigo-700 font-semibold shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <svg
+                      className={`w-4 h-4 ${
+                        workspaceTab === 'aval-publicacion'
+                          ? 'text-indigo-600'
+                          : 'text-slate-400'
+                      }`}
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="2"
+                        d="M9 12l2 2 4-4m5 2a9 9 0 11-18 0 9 9 0 0118 0z"
+                      />
+                    </svg>
+                    <span>Aval de publicación</span>
+                  </div>
+                </button>
+              )}
+
               <div className="pt-2">
                 <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider px-2 block mb-2">
                   Otros Módulos
@@ -498,6 +589,10 @@ function App() {
                       ? 'Directorio de Usuarios'
                       : workspaceTab === 'evaluaciones'
                       ? 'Mis evaluaciones'
+                      : workspaceTab === 'entrega-final'
+                      ? 'Entrega final'
+                      : workspaceTab === 'aval-publicacion'
+                      ? 'Aval de publicación'
                       : 'Asignación de Jurados'}
                   </span>
                 </div>
@@ -559,6 +654,14 @@ function App() {
 
               {workspaceTab === 'evaluaciones' && role === 'COMITE' && (
                 <ReviewerAssignmentsView />
+              )}
+
+              {workspaceTab === 'entrega-final' && role === 'AUTOR' && (
+                <FinalSubmissionView />
+              )}
+
+              {workspaceTab === 'aval-publicacion' && canAccessPublicationAval && (
+                <PublicationAvalView />
               )}
 
               {workspaceTab === 'usuarios' && (

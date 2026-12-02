@@ -1,7 +1,20 @@
 from django.contrib.auth import get_user_model
-from django.db import models
+from django.db import models, transaction
+from django.utils import timezone
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
-from apps.conferences.models import ArticleReviewer, CoAuthor
+from apps.conferences.models import (
+    Article,
+    ArticleReviewer,
+    ArticleStatus,
+    ArticleMetadataAudit,
+    ArticleVersion,
+    CoAuthor,
+    Decision,
+    Evaluation,
+    PublicacionAval,
+    VersionStage,
+)
 from apps.users.models import RoleName
 
 User = get_user_model()
@@ -119,3 +132,195 @@ def validate_reviewer_conflicts(article, reviewer_ids):
         )
 
     return errors
+
+
+class ConsensusDecisionService:
+    """
+    GCDC-165 (HU-13): Servicio de dominio para registrar evaluaciones de jurados
+    y aplicar la regla de consenso por mayoría simple (2 o más votos de 3).
+    """
+
+    @staticmethod
+    def register_evaluation(
+        *,
+        user,
+        version,
+        originality_score,
+        technical_quality_score,
+        relevance_score,
+        comments,
+        decision,
+    ):
+        with transaction.atomic():
+            article = (
+                Article.objects.select_for_update()
+                .only("id", "status", "is_enabled")
+                .get(pk=version.article_id)
+            )
+
+            if not article.is_enabled:
+                raise ValidationError(
+                    {"detail": "El artículo está deshabilitado y no puede evaluarse."}
+                )
+
+            existing_counts = Evaluation.objects.filter(
+                version_id=version.id
+            ).aggregate(
+                total=models.Count("id"),
+                accepted=models.Count(
+                    "id", filter=models.Q(decision=Decision.ACEPTADO)
+                ),
+                rejected=models.Count(
+                    "id", filter=models.Q(decision=Decision.RECHAZADO)
+                ),
+            )
+            has_final_consensus = (
+                article.status == ArticleStatus.ACEPTADO
+                and existing_counts["accepted"] >= 2
+            ) or (
+                article.status == ArticleStatus.RECHAZADO
+                and existing_counts["rejected"] >= 2
+            )
+
+            if existing_counts["total"] >= 3:
+                raise ValidationError(
+                    {"detail": "Ya se completaron las tres evaluaciones del artículo."}
+                )
+
+            if (
+                article.status != ArticleStatus.EN_REVISION
+                and not has_final_consensus
+            ):
+                raise ValidationError(
+                    {
+                        "detail": (
+                            "El artículo debe estar en estado EN_REVISION para recibir evaluaciones. "
+                            f"Estado actual: {article.status}."
+                        )
+                    }
+                )
+
+            assignment = ArticleReviewer.objects.only(
+                "id", "article_id", "reviewer_id"
+            ).get(article_id=article.id, reviewer_id=user.id)
+
+            if Evaluation.objects.filter(
+                version_id=version.id, assignment_id=assignment.id
+            ).exists():
+                raise ValidationError(
+                    {"detail": "Ya registraste una evaluación para esta versión del artículo."}
+                )
+
+            evaluation = Evaluation.objects.create(
+                version=version,
+                assignment=assignment,
+                originality_score=originality_score,
+                technical_quality_score=technical_quality_score,
+                relevance_score=relevance_score,
+                comments=comments,
+                decision=decision,
+            )
+
+            counts = Evaluation.objects.filter(version_id=version.id).aggregate(
+                total=models.Count("id"),
+                accepted=models.Count(
+                    "id", filter=models.Q(decision=Decision.ACEPTADO)
+                ),
+                rejected=models.Count(
+                    "id", filter=models.Q(decision=Decision.RECHAZADO)
+                ),
+            )
+
+            total = counts["total"]
+            previous_status = article.status
+            if total == 3 and counts["accepted"] >= 2:
+                article.status = ArticleStatus.ACEPTADO
+            elif total == 3 and counts["rejected"] >= 2:
+                article.status = ArticleStatus.RECHAZADO
+
+            if article.status != previous_status:
+                article.save(update_fields=["status"])
+                ArticleMetadataAudit.objects.create(
+                    article=article,
+                    field_name="status",
+                    old_value=previous_status,
+                    new_value=article.status,
+                )
+
+            return evaluation, article.status, total
+
+
+class PublicationAvalService:
+    """GCDC-173 (HU-15): Registro transaccional del aval de publicación."""
+
+    @staticmethod
+    def record_approval(*, user, article_id, is_approved=True):
+        with transaction.atomic():
+            try:
+                article = Article.objects.select_for_update().get(
+                    pk=article_id, is_enabled=True
+                )
+            except Article.DoesNotExist:
+                raise NotFound("Artículo no encontrado o deshabilitado.")
+
+            is_coauthor = bool(
+                user.email
+                and CoAuthor.objects.filter(
+                    article=article, email__iexact=user.email
+                ).exists()
+            )
+            if article.responsible_author_id == user.id or is_coauthor:
+                raise PermissionDenied(
+                    "No puedes registrar aval de publicación en un artículo donde eres autor o coautor (conflicto de interés)."
+                )
+
+            if article.status == ArticleStatus.AVAL_PUBLICACION:
+                raise ValidationError(
+                    {"detail": "El artículo ya cuenta con aval para publicación."}
+                )
+
+            if article.status != ArticleStatus.AVAL_PRESENTACION:
+                raise ValidationError(
+                    {
+                        "detail": (
+                            "El artículo debe estar en estado Con aval para presentación. "
+                            f"Estado actual: {article.status}."
+                        )
+                    }
+                )
+
+            final_version = (
+                ArticleVersion.objects.filter(
+                    article=article, stage=VersionStage.FINAL_PUBLICACION
+                )
+                .order_by("-version_number")
+                .first()
+            )
+            has_both_pdfs = bool(
+                final_version
+                and (final_version.final_pdf or final_version.pdf_url)
+                and final_version.copyrightpdf
+            )
+            if not has_both_pdfs:
+                raise ValidationError(
+                    {
+                        "detail": (
+                            "Debe existir una versión final y el documento de cesión de copyright cargados."
+                        )
+                    }
+                )
+
+            approval, created = PublicacionAval.objects.update_or_create(
+                article=article,
+                defaults={
+                    "version": final_version,
+                    "is_approved": is_approved,
+                    "approved_at": timezone.now() if is_approved else None,
+                },
+            )
+
+            if is_approved:
+                article.status = ArticleStatus.AVAL_PUBLICACION
+                article.save(update_fields=["status"])
+
+            return approval, created, article.status

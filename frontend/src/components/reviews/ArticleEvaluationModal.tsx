@@ -16,10 +16,13 @@ import {
 import PdfViewer from '../articles/PdfViewer';
 
 const evaluationSchema = z.object({
-  originality_score: z.number().min(0).max(10),
-  technical_quality_score: z.number().min(0).max(10),
-  relevance_score: z.number().min(0).max(10),
-  comments: z.string().trim().min(1, 'Escribe tus comentarios antes de continuar.'),
+  originality_score: z.number().min(1).max(5),
+  technical_quality_score: z.number().min(1).max(5),
+  relevance_score: z.number().min(1).max(5),
+  comments: z
+    .string()
+    .trim()
+    .min(30, 'Escribe al menos 30 caracteres de retroalimentación.'),
   decision: z.enum(['ACEPTADO', 'RECHAZADO']),
 });
 
@@ -71,9 +74,10 @@ export const ArticleEvaluationModal = ({
     handleSubmit,
     setValue,
     watch,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isValid },
   } = useForm<EvaluationFormValues>({
     resolver: zodResolver(evaluationSchema),
+    mode: 'onChange',
     defaultValues: {
       comments: '',
       decision: 'ACEPTADO',
@@ -238,9 +242,9 @@ export const ArticleEvaluationModal = ({
             >
               <h3 className="text-sm font-bold text-slate-800">Evaluación enviada</h3>
               <p className="text-sm text-slate-700">
-                Originalidad {assignment.evaluation?.originality_score}/10 · Calidad técnica{' '}
-                {assignment.evaluation?.technical_quality_score}/10 · Pertinencia{' '}
-                {assignment.evaluation?.relevance_score}/10
+                Originalidad {assignment.evaluation?.originality_score}/5 · Calidad técnica{' '}
+                {assignment.evaluation?.technical_quality_score}/5 · Pertinencia{' '}
+                {assignment.evaluation?.relevance_score}/5
               </p>
               <p className="break-words text-sm text-slate-600">
                 {assignment.evaluation?.comments}
@@ -255,20 +259,25 @@ export const ArticleEvaluationModal = ({
               onSubmit={handleSubmit(submitEvaluation)}
               noValidate
             >
+              {!isValid && (
+                <p role="alert" data-testid="hu13-validation-alert" className="text-sm text-rose-700">
+                  Completa las tres calificaciones y escribe al menos 30 caracteres de comentarios.
+                </p>
+              )}
               <fieldset
                 className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-3"
                 disabled={deadlineExpired || isSubmitting}
               >
                 <legend className="mb-3 text-sm font-bold text-slate-800">
-                  Rúbrica (escala de 0 a 10)
+                  Rúbrica (escala de 1 a 5)
                 </legend>
                 {scoreFields.map(({ name, label, testId }) => (
                   <label key={name} className="min-w-0 space-y-1.5">
                     <span className="block text-xs font-semibold text-slate-700">{label}</span>
                     <input
                       type="number"
-                      min="0"
-                      max="10"
+                      min="1"
+                      max="5"
                       step="0.1"
                       inputMode="decimal"
                       data-testid={`hu13-rubric-input-${testId}`}
@@ -279,7 +288,7 @@ export const ArticleEvaluationModal = ({
                     />
                     {errors[name] && (
                       <span id={`${name}-error`} className="block text-xs text-rose-700">
-                        Ingresa una puntuación entre 0 y 10.
+                        Ingresa una puntuación entre 1 y 5.
                       </span>
                     )}
                   </label>
@@ -354,7 +363,7 @@ export const ArticleEvaluationModal = ({
                 </button>
                 <button
                   type="submit"
-                  disabled={deadlineExpired || isSubmitting}
+                  disabled={deadlineExpired || isSubmitting || !isValid}
                   data-testid="hu13-submit-evaluation-btn"
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300"
                 >
