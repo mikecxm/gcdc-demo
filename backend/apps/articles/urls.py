@@ -2,6 +2,7 @@ from django.urls import path
 from django.views.decorators.csrf import csrf_exempt
 
 from .disable_views import ArticleDisableView
+from .correction_views import ArticleCorrectionView
 from .download_views import ArticleCopyrightPdfDownloadView, ArticlePdfDownloadView
 from .final_submission_views import ArticleFinalSubmissionView
 from .submission_views import ArticleSubmissionView
@@ -18,6 +19,7 @@ def article_collection(request, *args, **kwargs):
 
 # Rutas para el módulo articles (consulta, postulación, versiones y deshabilitación)
 urlpatterns = [
+    path("<int:pk>/submit-correction/", ArticleCorrectionView.as_view(), name="article-submit-correction"),
     path("", article_collection, name="article-list"),
     path("<int:pk>/", ArticleDetailView.as_view(), name="article-detail"),
     path("<int:pk>/disable/", ArticleDisableView.as_view(), name="article-disable"),

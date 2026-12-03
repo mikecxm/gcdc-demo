@@ -9,7 +9,6 @@ from .models import (
     ArticleStatus,
     PresentationApprovalStatus,
     PresentacionAval,
-    ArticleStatus,
     ArticleVersion,
     PublicacionAval,
     ThematicLine,
@@ -203,6 +202,8 @@ class PresentationApprovalDatabaseTests(TestCase):
             PresentationApprovalStatus.AVALADO,
         )
         self.assertIsNotNone(approval.recorded_at)
+
+
 class PublicationApprovalDatabaseTests(TestCase):
     """Pruebas de GCDC-174: entrega final y aval de publicación."""
 

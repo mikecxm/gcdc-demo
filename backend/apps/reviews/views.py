@@ -20,6 +20,7 @@ from .serializers import (
     EvaluationCreateSerializer,
     EvaluationOutputSerializer,
     PublicationAvalSerializer,
+    PresentationAvalSerializer,
     ReviewerAssignmentInputSerializer,
     ReviewerAssignmentOutputSerializer,
     ReviewerSuggestionSerializer,
@@ -27,6 +28,7 @@ from .serializers import (
 from .services import (
     ConsensusDecisionService,
     PublicationAvalService,
+    PresentationAvalService,
     get_balanced_reviewer_suggestions,
     validate_reviewer_conflicts,
 )
@@ -297,6 +299,31 @@ class ArticleEvaluationSummaryView(APIView):
                 "article_status": article.status,
             },
             status=status.HTTP_200_OK,
+        )
+
+
+class PresentationAvalView(APIView):
+    """Registra el aval individual de un jurado para la corrección más reciente."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = PresentationAvalSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        approval, article_status = PresentationAvalService.record_approval(
+            user=request.user, **serializer.validated_data,
+        )
+        return Response(
+            {
+                "id": approval.id,
+                "article_id": approval.article_id,
+                "version_id": approval.version_id,
+                "decision": approval.status,
+                "comments": approval.comments,
+                "recorded_at": approval.recorded_at,
+                "article_status": article_status,
+            },
+            status=status.HTTP_201_CREATED,
         )
 
 

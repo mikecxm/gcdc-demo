@@ -315,6 +315,16 @@ class PresentationApprovalStatus(models.TextChoices):
 class PresentacionAval(models.Model):
     """Registro individual del aval del jurado para presentar un artículo."""
 
+    # Los registros anteriores a HU-14 se conservan sin versión asociada.
+    version = models.ForeignKey(
+        ArticleVersion,
+        on_delete=models.PROTECT,
+        related_name="presentation_approvals",
+        null=True,
+        blank=True,
+    )
+    comments = models.TextField(_("comentarios técnicos"), blank=True, default="")
+
     article = models.ForeignKey(
         Article,
         on_delete=models.CASCADE,
@@ -350,8 +360,8 @@ class PresentacionAval(models.Model):
         ordering = ["-created_at"]
         constraints = [
             models.UniqueConstraint(
-                fields=["article", "assignment"],
-                name="unique_article_presentation_assignment",
+                fields=["version", "assignment"],
+                name="unique_version_presentation_assignment",
             ),
         ]
 

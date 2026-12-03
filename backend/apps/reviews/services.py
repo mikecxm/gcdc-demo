@@ -13,6 +13,8 @@ from apps.conferences.models import (
     Decision,
     Evaluation,
     PublicacionAval,
+    PresentacionAval,
+    PresentationApprovalStatus,
     VersionStage,
 )
 from apps.users.models import RoleName
@@ -248,6 +250,62 @@ class ConsensusDecisionService:
                 )
 
             return evaluation, article.status, total
+
+
+class PresentationAvalService:
+    """Registra el voto y concede el aval cuando hay dos votos favorables."""
+
+    @staticmethod
+    def record_approval(*, user, article_id, decision, comments):
+        with transaction.atomic():
+            try:
+                # Los votos y las subidas de correcciones bloquean la misma fila.
+                article = Article.objects.select_for_update().get(pk=article_id)
+            except Article.DoesNotExist:
+                raise NotFound("Artículo no encontrado.")
+
+            if not article.is_enabled or article.status not in (
+                ArticleStatus.ACEPTADO, ArticleStatus.AVAL_PRESENTACION,
+            ):
+                raise ValidationError("El artículo no admite avales de presentación.")
+
+            assignment = ArticleReviewer.objects.filter(
+                article=article, reviewer=user,
+            ).first()
+            if assignment is None or article.responsible_author_id == user.id:
+                raise PermissionDenied("Solo un jurado asignado puede registrar este aval.")
+
+            version = article.versions.filter(
+                stage=VersionStage.CORREGIDA_PRESENTACION,
+            ).order_by("-version_number").first()
+            if version is None:
+                raise ValidationError("Debe existir una versión corregida para presentación.")
+
+            approval = PresentacionAval.objects.filter(
+                version=version, assignment=assignment,
+            ).first()
+            if approval and approval.status != PresentationApprovalStatus.PENDIENTE:
+                raise ValidationError("Ya registraste un voto para esta versión corregida.")
+            if article.reviewer_assignments.count() != 3:
+                raise ValidationError("El artículo debe tener tres jurados asignados.")
+
+            if approval is None:
+                approval = PresentacionAval(
+                    article=article, version=version, assignment=assignment,
+                )
+            approval.status = decision
+            approval.comments = comments
+            approval.recorded_at = timezone.now()
+            approval.save()
+
+            favorable_votes = PresentacionAval.objects.filter(
+                version=version, status=PresentationApprovalStatus.AVALADO,
+            ).count()
+            if favorable_votes >= 2 and article.status == ArticleStatus.ACEPTADO:
+                article.status = ArticleStatus.AVAL_PRESENTACION
+                article.save(update_fields=["status"])
+
+            return approval, article.status
 
 
 class PublicationAvalService:

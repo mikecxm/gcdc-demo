@@ -89,6 +89,8 @@ class PresentacionAvalAdmin(admin.ModelAdmin):
     list_display = ("article", "assignment", "status", "recorded_at", "created_at")
     list_filter = ("status", "recorded_at")
     search_fields = ("article__title", "assignment__reviewer__email")
+
+
 @admin.register(PublicacionAval)
 class PublicacionAvalAdmin(admin.ModelAdmin):
     list_display = ("article", "version", "is_approved", "approved_at", "created_at")

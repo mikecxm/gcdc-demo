@@ -181,6 +181,12 @@ class EvaluationOutputSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class PresentationAvalSerializer(serializers.Serializer):
+    article_id = serializers.IntegerField(min_value=1)
+    decision = serializers.ChoiceField(choices=[Decision.AVALADO, Decision.NO_AVALADO])
+    comments = serializers.CharField(trim_whitespace=True)
+
+
 class PublicationAvalSerializer(serializers.Serializer):
     """GCDC-173 (HU-15): Entrada para registrar el aval de publicación."""
 
