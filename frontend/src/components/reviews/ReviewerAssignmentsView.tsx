@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ClipboardCheck, FileText, RefreshCw } from 'lucide-react';
+import { AlertCircle, ClipboardCheck, FileCheck2, FileText, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../context/SessionContext';
 import {
   getMyReviewerAssignments,
   getReviewApiErrorMessage,
 } from '../../services/reviewsService';
+import type { PresentationAvalSummary } from '../../types/presentationAval';
 import type {
   AssignmentFilter,
   EvaluationDecision,
@@ -12,6 +13,7 @@ import type {
   SubmitEvaluationResponse,
 } from '../../types/reviews';
 import { ArticleEvaluationModal } from './ArticleEvaluationModal';
+import { PresentationComparisonModal } from './PresentationComparisonModal';
 
 const EMPTY_ASSIGNMENTS: ReviewerAssignment[] = [];
 
@@ -38,6 +40,11 @@ export const ReviewerAssignmentsView = () => {
   } | null>(null);
   const [filter, setFilter] = useState<AssignmentFilter>('TODOS');
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<number | null>(null);
+  const [selectedPresentationArticle, setSelectedPresentationArticle] = useState<{
+    articleId: number;
+    articleTitle: string;
+    thematicLine: string;
+  } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const role = session?.activeRole;
@@ -103,6 +110,30 @@ export const ReviewerAssignmentsView = () => {
                 ...assignment,
                 evaluation: result.evaluation,
                 article_status: result.verdict ?? result.article_status,
+              }
+            : assignment
+        ),
+      };
+    });
+  };
+
+  const handlePresentationAvalRecorded = (updated: PresentationAvalSummary) => {
+    setAssignmentResult((current) => {
+      if (!current || current.requestId !== refreshKey) return current;
+      return {
+        ...current,
+        assignments: current.assignments.map((assignment) =>
+          assignment.article_id === updated.article_id
+            ? {
+                ...assignment,
+                article_status: updated.article_status,
+                has_corrected_version: updated.has_corrected_version,
+                corrected_version_number:
+                  updated.corrected_version?.version_number ?? null,
+                presentation_aval_approved_count: updated.approved_count,
+                presentation_aval_total_reviewers: updated.total_reviewers,
+                my_presentation_aval:
+                  updated.my_approval?.decision ?? assignment.my_presentation_aval,
               }
             : assignment
         ),
@@ -273,6 +304,27 @@ export const ReviewerAssignmentsView = () => {
                   <FileText className="h-4 w-4" />
                   {isEvaluated ? 'Ver evaluación' : 'Evaluar artículo'}
                 </button>
+
+                {(assignment.article_status === 'ACEPTADO' ||
+                  assignment.article_status === 'AVAL_PRESENTACION') && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedPresentationArticle({
+                        articleId: assignment.article_id,
+                        articleTitle: assignment.article_title,
+                        thematicLine: assignment.thematic_line,
+                      })
+                    }
+                    data-testid={`hu14-open-presentation-aval-btn-${assignment.article_id}`}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                  >
+                    <FileCheck2 className="h-4 w-4" />
+                    {assignment.my_presentation_aval
+                      ? 'Ver aval de presentación'
+                      : 'Revisar aval de presentación'}
+                  </button>
+                )}
               </article>
             );
           })}
@@ -284,6 +336,16 @@ export const ReviewerAssignmentsView = () => {
           assignment={selectedAssignment}
           onClose={() => setSelectedAssignmentId(null)}
           onSubmitted={handleEvaluationSubmitted}
+        />
+      )}
+
+      {selectedPresentationArticle && (
+        <PresentationComparisonModal
+          articleId={selectedPresentationArticle.articleId}
+          articleTitle={selectedPresentationArticle.articleTitle}
+          thematicLine={selectedPresentationArticle.thematicLine}
+          onClose={() => setSelectedPresentationArticle(null)}
+          onVoteRecorded={handlePresentationAvalRecorded}
         />
       )}
     </section>

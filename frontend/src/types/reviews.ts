@@ -30,6 +30,12 @@ export interface ReviewerAssignment {
   article_status: ArticleStatus;
   evaluation: ArticleEvaluation | null;
   has_evaluated: boolean;
+  initial_version_number?: number | null;
+  corrected_version_number?: number | null;
+  has_corrected_version?: boolean;
+  presentation_aval_approved_count?: number;
+  presentation_aval_total_reviewers?: number;
+  my_presentation_aval?: 'AVALADO' | 'NO_AVALADO' | null;
 }
 
 export interface SubmitEvaluationPayload {
