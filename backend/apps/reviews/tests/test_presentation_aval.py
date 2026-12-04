@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from hashlib import sha256
 from threading import Barrier
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -19,7 +20,7 @@ from apps.articles import storage
 from apps.articles.submission_views import BOGOTA
 from apps.conferences.models import (
     Article, ArticleReviewer, ArticleStatus, ArticleVersion, Conference,
-    PresentacionAval, ThematicLine, VersionStage,
+    PresentationApprovalStatus, PresentacionAval, ThematicLine, VersionStage,
 )
 from apps.users.models import Role, RoleName, UserRole
 
@@ -76,7 +77,244 @@ class PresentationCaseMixin:
         return self.client.post(self.correction_url, {"pdf": pdf}, format="multipart")
 
 
+class CorrectionEndpointTests(PresentationCaseMixin, TestCase):
+    def valid_pdf(self):
+        return SimpleUploadedFile(
+            "correction.pdf", b"%PDF-1.4\nQA", "application/pdf",
+        )
+
+    def post_correction(self, pdf, user=None):
+        client = APIClient()
+        if user is not None:
+            client.force_authenticate(user)
+        return client.post(
+            self.correction_url, {"pdf": pdf}, format="multipart",
+        )
+
+    def assert_rejected_without_upload(self, response, upload_pdf, expected_status):
+        self.assertEqual(response.status_code, expected_status)
+        self.assertEqual(self.article.versions.count(), 1)
+        upload_pdf.assert_not_called()
+
+    @patch("apps.articles.correction_views.storage.upload_pdf")
+    def test_anonymous_cannot_submit_correction(self, upload_pdf):
+        response = self.post_correction(self.valid_pdf())
+
+        self.assertIn(response.status_code, (401, 403))
+        self.assertEqual(self.article.versions.count(), 1)
+        upload_pdf.assert_not_called()
+
+    @patch("apps.articles.correction_views.storage.upload_pdf")
+    def test_non_author_cannot_submit_correction(self, upload_pdf):
+        non_author = get_user_model().objects.create_user(
+            email="committee-only-presentation@example.test",
+            password="Password123!",
+            full_name="Miembro de comité",
+            affiliation="Universidad",
+            roles=[RoleName.COMITE],
+        )
+        self.assertFalse(non_author.has_role(RoleName.AUTOR))
+
+        response = self.post_correction(self.valid_pdf(), non_author)
+
+        self.assert_rejected_without_upload(response, upload_pdf, 403)
+
+    @patch("apps.articles.correction_views.storage.upload_pdf")
+    def test_non_owner_author_cannot_submit_correction(self, upload_pdf):
+        other_author = get_user_model().objects.create_user(
+            email="other-author-presentation@example.test",
+            password="Password123!",
+            full_name="Otro autor",
+            affiliation="Universidad",
+        )
+        author_role, _ = Role.objects.get_or_create(name=RoleName.AUTOR)
+        UserRole.objects.get_or_create(user=other_author, role=author_role)
+        self.assertTrue(other_author.has_role(RoleName.AUTOR))
+
+        response = self.post_correction(self.valid_pdf(), other_author)
+
+        self.assert_rejected_without_upload(response, upload_pdf, 403)
+        self.assertEqual(
+            response.data["detail"],
+            "Solo el autor responsable puede enviar la corrección.",
+        )
+
+    @patch("apps.articles.correction_views.storage.upload_pdf")
+    def test_correction_rejects_invalid_mime_type(self, upload_pdf):
+        pdf = SimpleUploadedFile(
+            "correction.pdf", b"%PDF-1.4\nQA", "text/plain",
+        )
+
+        response = self.post_correction(pdf, self.author)
+
+        self.assert_rejected_without_upload(response, upload_pdf, 400)
+
+    @patch("apps.articles.correction_views.storage.upload_pdf")
+    def test_correction_rejects_invalid_pdf_signature(self, upload_pdf):
+        pdf = SimpleUploadedFile(
+            "correction.pdf", b"MZ-invalid-pdf", "application/pdf",
+        )
+
+        response = self.post_correction(pdf, self.author)
+
+        self.assert_rejected_without_upload(response, upload_pdf, 400)
+
+    @patch("apps.articles.correction_views.storage.upload_pdf")
+    def test_correction_rejects_pdf_over_10mb(self, upload_pdf):
+        limit = 10 * 1024 * 1024
+        prefix = b"%PDF-1.4\n"
+        content = prefix + b"0" * (limit + 1 - len(prefix))
+        pdf = SimpleUploadedFile("correction.pdf", content, "application/pdf")
+        self.assertEqual(pdf.size, limit + 1)
+
+        response = self.post_correction(pdf, self.author)
+
+        self.assert_rejected_without_upload(response, upload_pdf, 400)
+
+    @patch("apps.articles.correction_views.storage.upload_pdf")
+    def test_correction_accepts_pdf_exactly_10mb(self, upload_pdf):
+        limit = 10 * 1024 * 1024
+        prefix = b"%PDF-1.4\n"
+        content = prefix + b"0" * (limit - len(prefix))
+        pdf = SimpleUploadedFile("correction.pdf", content, "application/pdf")
+        self.assertEqual(pdf.size, limit)
+
+        response = self.post_correction(pdf, self.author)
+
+        self.assertEqual(response.status_code, 201)
+        version = self.article.versions.get(version_number=2)
+        self.assertEqual(version.stage, VersionStage.CORREGIDA_PRESENTACION)
+        upload_pdf.assert_called_once()
+        stored_path, stored_content = upload_pdf.call_args.args
+        self.assertEqual(stored_path, f"articles/{self.article.pk}/v2-correction.pdf")
+        self.assertEqual(sha256(stored_content).digest(), sha256(content).digest())
+
+
 class PresentationAvalTests(PresentationCaseMixin, TestCase):
+    def test_presentation_aval_persists_comments(self):
+        reviewer = self.reviewers[0]
+        comment = "La versión corregida atiende la observación sobre resultados."
+        assignment = ArticleReviewer.objects.get(
+            article=self.article, reviewer=reviewer,
+        )
+        self.client.force_authenticate(reviewer)
+
+        response = self.client.post(self.vote_url, {
+            "article_id": self.article.pk,
+            "decision": "AVALADO",
+            "comments": comment,
+        }, format="json")
+
+        self.assertEqual(response.status_code, 201)
+        approval = PresentacionAval.objects.get(
+            article=self.article, version=self.version, assignment=assignment,
+        )
+        self.assertEqual(approval.comments, comment)
+        self.assertEqual(approval.status, PresentationApprovalStatus.AVALADO)
+        self.assertEqual(approval.article_id, self.article.pk)
+        self.assertEqual(approval.version_id, self.version.pk)
+        self.assertEqual(approval.assignment.reviewer_id, reviewer.pk)
+        self.assertEqual(response.data["comments"], comment)
+
+    def test_presentation_aval_rejects_blank_comments(self):
+        reviewer = self.reviewers[0]
+        self.client.force_authenticate(reviewer)
+
+        response = self.client.post(self.vote_url, {
+            "article_id": self.article.pk,
+            "decision": "AVALADO",
+            "comments": "",
+        }, format="json")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(PresentacionAval.objects.exists())
+        self.article.refresh_from_db()
+        self.assertEqual(self.article.status, ArticleStatus.ACEPTADO)
+
+    def test_presentation_aval_requires_exactly_three_reviewers(self):
+        reviewer = self.reviewers[0]
+        self.assertTrue(
+            ArticleReviewer.objects.filter(
+                article=self.article, reviewer=reviewer,
+            ).exists()
+        )
+
+        ArticleReviewer.objects.get(
+            article=self.article, reviewer=self.reviewers[2],
+        ).delete()
+        self.assertEqual(self.article.reviewer_assignments.count(), 2)
+        with self.subTest(assigned_reviewers=2):
+            response = self.vote(reviewer)
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(
+                response.data,
+                ["El artículo debe tener tres jurados asignados."],
+            )
+            self.assertFalse(PresentacionAval.objects.exists())
+            self.assertTrue(
+                ArticleReviewer.objects.filter(
+                    article=self.article, reviewer=reviewer,
+                ).exists()
+            )
+
+        ArticleReviewer.objects.create(
+            article=self.article, reviewer=self.reviewers[2],
+        )
+        extra_reviewer = get_user_model().objects.create_user(
+            email="extra-reviewer-presentation@example.test",
+            password="Password123!",
+            full_name="Jurado adicional",
+            affiliation="Universidad",
+            roles=[RoleName.COMITE],
+        )
+        ArticleReviewer.objects.create(
+            article=self.article, reviewer=extra_reviewer,
+        )
+        self.assertEqual(self.article.reviewer_assignments.count(), 4)
+        with self.subTest(assigned_reviewers=4):
+            response = self.vote(reviewer)
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(
+                response.data,
+                ["El artículo debe tener tres jurados asignados."],
+            )
+            self.assertFalse(PresentacionAval.objects.exists())
+            self.assertTrue(
+                ArticleReviewer.objects.filter(
+                    article=self.article, reviewer=reviewer,
+                ).exists()
+            )
+
+    def test_no_avalado_then_two_avalados_reaches_consensus(self):
+        decisions = [
+            ("NO_AVALADO", ArticleStatus.ACEPTADO),
+            ("AVALADO", ArticleStatus.ACEPTADO),
+            ("AVALADO", ArticleStatus.AVAL_PRESENTACION),
+        ]
+        for reviewer, (decision, expected_status) in zip(self.reviewers, decisions):
+            response = self.vote(reviewer, decision)
+            self.assertEqual(response.status_code, 201)
+            self.assertEqual(response.data["article_status"], expected_status)
+            self.article.refresh_from_db()
+            self.assertEqual(self.article.status, expected_status)
+
+        self.assertEqual(self.article.status, ArticleStatus.AVAL_PRESENTACION)
+        approvals = PresentacionAval.objects.filter(
+            article=self.article, version=self.version,
+        ).select_related("assignment")
+        self.assertEqual(approvals.count(), 3)
+        self.assertEqual(
+            {
+                approval.assignment.reviewer_id: approval.status
+                for approval in approvals
+            },
+            {
+                self.reviewers[0].pk: PresentationApprovalStatus.NO_AVALADO,
+                self.reviewers[1].pk: PresentationApprovalStatus.AVALADO,
+                self.reviewers[2].pk: PresentationApprovalStatus.AVALADO,
+            },
+        )
+
     def test_two_positive_votes_grant_approval_before_third_vote(self):
         self.assertEqual(self.vote(self.reviewers[0]).status_code, 201)
         self.article.refresh_from_db()

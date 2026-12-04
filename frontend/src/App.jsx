@@ -3,8 +3,10 @@ import { UserRound } from 'lucide-react';
 import { UserProfileForm } from './components/users/UserProfileForm';
 import { apiClient } from './services/api';
 import { ReviewerAssignmentPanel } from './components/articles/ReviewerAssignmentPanel';
+import { CorrectedSubmissionView } from './components/articles/CorrectedSubmissionView';
 import { FinalSubmissionView } from './components/articles/FinalSubmissionView';
 import { PublicationAvalView } from './components/articles/PublicationAvalView';
+import { PresentationAvalView } from './components/reviews/PresentationAvalView';
 import { ReviewerAssignmentsView } from './components/reviews/ReviewerAssignmentsView';
 import { useState, useEffect } from 'react';
 import { UserListView } from './components/users/UserListView';
@@ -56,7 +58,12 @@ function App() {
     if (hash === '#usuarios' || path.includes('/usuarios') || path.includes('/users')) {
       return 'workspace';
     }
-    if (hash === '#entrega-final' || hash === '#aval-publicacion') {
+    if (
+      hash === '#entrega-final' ||
+      hash === '#aval-publicacion' ||
+      hash === '#version-corregida' ||
+      hash === '#aval-presentacion'
+    ) {
       return 'workspace';
     }
     return 'workspace'; // Por defecto iniciamos en el Workspace para visualizar de inmediato el Catálogo
@@ -73,6 +80,12 @@ function App() {
     }
     if (hash === '#evaluaciones') {
       return 'evaluaciones';
+    }
+    if (hash === '#version-corregida') {
+      return role === 'AUTOR' ? 'version-corregida' : 'articulos';
+    }
+    if (hash === '#aval-presentacion') {
+      return role === 'COMITE' ? 'aval-presentacion' : 'articulos';
     }
     if (hash === '#entrega-final') {
       return role === 'AUTOR' ? 'entrega-final' : 'articulos';
@@ -104,6 +117,13 @@ function App() {
       } else if (hash === '#evaluaciones') {
         setCurrentView('workspace');
         setWorkspaceTab('evaluaciones');
+      } else if (hash === '#version-corregida') {
+        setCurrentView('workspace');
+        setWorkspaceTab(role === 'AUTOR' ? 'version-corregida' : 'articulos');
+      } else if (hash === '#aval-presentacion') {
+        setCurrentView('workspace');
+        setWorkspaceTab(role === 'COMITE' ? 'aval-presentacion' : 'articulos');
+        if (role !== 'COMITE') window.location.hash = '#articulos';
       } else if (hash === '#entrega-final') {
         setCurrentView('workspace');
         setWorkspaceTab(role === 'AUTOR' ? 'entrega-final' : 'articulos');
@@ -115,7 +135,7 @@ function App() {
         setCurrentView('public');
         return;
       }
-      if (hash === '#entrega-final' && role !== 'AUTOR') {
+      if ((hash === '#entrega-final' || hash === '#version-corregida') && role !== 'AUTOR') {
         window.location.hash = '#articulos';
       }
     };
@@ -144,7 +164,9 @@ function App() {
     setIsSubmissionOpen(false);
     if (
       (workspaceTab === 'evaluaciones' && nextRole !== 'COMITE') ||
+      (workspaceTab === 'aval-presentacion' && nextRole !== 'COMITE') ||
       (workspaceTab === 'jurados' && nextRole === 'AUTOR') ||
+      (workspaceTab === 'version-corregida' && nextRole !== 'AUTOR') ||
       (workspaceTab === 'entrega-final' && nextRole !== 'AUTOR') ||
       (workspaceTab === 'aval-publicacion' && nextRole !== 'COMITE')
     ) {
@@ -349,6 +371,38 @@ function App() {
               {role === 'AUTOR' && (
                 <button
                   type="button"
+                  onClick={() => navigateTo('workspace', 'version-corregida')}
+                  data-testid="hu14-nav-correction-btn"
+                  className={`w-full flex items-center justify-start px-3 py-2 rounded-xl font-medium text-left transition-colors ${
+                    workspaceTab === 'version-corregida'
+                      ? 'bg-indigo-50 text-indigo-700 font-semibold shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <svg
+                      className={`w-4 h-4 ${
+                        workspaceTab === 'version-corregida' ? 'text-indigo-600' : 'text-slate-400'
+                      }`}
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="2"
+                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                      />
+                    </svg>
+                    <span>Versión corregida</span>
+                  </div>
+                </button>
+              )}
+
+              {role === 'AUTOR' && (
+                <button
+                  type="button"
                   onClick={() => navigateTo('workspace', 'entrega-final')}
                   data-testid="hu15-nav-final-submission-btn"
                   className={`w-full flex items-center justify-start px-3 py-2 rounded-xl font-medium text-left transition-colors ${
@@ -472,6 +526,40 @@ function App() {
                 </button>
               )}
 
+              {role === 'COMITE' && (
+                <button
+                  type="button"
+                  onClick={() => navigateTo('workspace', 'aval-presentacion')}
+                  data-testid="hu14-nav-presentation-aval-btn"
+                  className={`w-full flex items-center justify-start px-3 py-2 rounded-xl font-medium text-left transition-colors ${
+                    workspaceTab === 'aval-presentacion'
+                      ? 'bg-indigo-50 text-indigo-700 font-semibold shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <svg
+                      className={`w-4 h-4 ${
+                        workspaceTab === 'aval-presentacion'
+                          ? 'text-indigo-600'
+                          : 'text-slate-400'
+                      }`}
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="2"
+                        d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+                      />
+                    </svg>
+                    <span>Aval para presentación</span>
+                  </div>
+                </button>
+              )}
+
               {canAccessPublicationAval && (
                 <button
                   type="button"
@@ -589,6 +677,10 @@ function App() {
                       ? 'Directorio de Usuarios'
                       : workspaceTab === 'evaluaciones'
                       ? 'Mis evaluaciones'
+                      : workspaceTab === 'version-corregida'
+                      ? 'Versión corregida'
+                      : workspaceTab === 'aval-presentacion'
+                      ? 'Aval para presentación'
                       : workspaceTab === 'entrega-final'
                       ? 'Entrega final'
                       : workspaceTab === 'aval-publicacion'
@@ -654,6 +746,14 @@ function App() {
 
               {workspaceTab === 'evaluaciones' && role === 'COMITE' && (
                 <ReviewerAssignmentsView />
+              )}
+
+              {workspaceTab === 'version-corregida' && role === 'AUTOR' && (
+                <CorrectedSubmissionView />
+              )}
+
+              {workspaceTab === 'aval-presentacion' && role === 'COMITE' && (
+                <PresentationAvalView />
               )}
 
               {workspaceTab === 'entrega-final' && role === 'AUTOR' && (

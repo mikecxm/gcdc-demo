@@ -1,0 +1,109 @@
+HU-14: aval de presentación y carga de correcciones — Informe final de QA
+
+Estado
+
+- Rama: qa/hu-14-presentation-aval
+- HEAD: ea0d9d059ca9ae35ce8f33e13c43ac36f6c8c93f
+- Frontend HU-14 integrado selectivamente desde
+  origin/feature/hu-14-fe-presentation-aval.
+- Backend del contrato de resumen ya integrado. No se modificaron modelos,
+  servicios ni migraciones durante esta fase.
+- No se hicieron commits ni push.
+
+Compatibilidad FE-BE verificada
+
+- GET /api/v1/reviews/articles/{id}/presentation-aval/summary/ devuelve los
+  campos de versiones, plazo, estado, progreso y voto propio consumidos por
+  PresentationAvalSummary.
+- POST /api/v1/articles/{id}/submit-correction/ recibe multipart con el campo
+  pdf y devuelve la ArticleVersion creada.
+- POST /api/v1/reviews/presentation-aval/ recibe article_id, decision y
+  comments; la respuesta contiene el estado y los conteos de avales.
+- Los PDF inicial y corregido se descargan mediante
+  GET /api/v1/articles/{id}/pdf/?version_number={n}.
+- apiClient adjunta Bearer y X-Active-Role. La navegación protege las vistas
+  de autor y comité; el backend conserva las validaciones de propiedad y
+  asignación de jurado.
+- Los estados ACEPTADO y AVAL_PRESENTACION y las decisiones AVALADO y
+  NO_AVALADO coinciden en los tipos, servicios y respuestas.
+
+Pruebas aprobadas
+
+Frontend, desde frontend:
+
+  npm.cmd run build
+
+- Aprobado en 8.67 s. Vite muestra el aviso habitual de chunk mayor a 500 kB.
+
+  npm.cmd run lint
+
+- Exit code 0; oxlint reportó advertencias de estilo existentes y en los nuevos
+  componentes, no errores.
+
+  npm.cmd run test:articles
+
+- 5 aprobadas, 0 fallidas, 0 omitidas.
+
+  npm.cmd run test:users
+
+- 13 aprobadas, 0 fallidas, 0 omitidas.
+
+Backend, desde backend, con config.settings_qa y PostgreSQL. Las variables
+QA_DB_* se configuraron solo en el proceso usando backend/.env; no se
+modificaron ni imprimieron credenciales.
+
+  .\venv\Scripts\python.exe -m pytest apps/reviews/tests/test_presentation_aval.py apps/reviews/tests/test_presentation_aval_pipeline.py apps/reviews/tests/test_presentation_aval_summary.py --ds=config.settings_qa -v
+
+- 33 aprobadas, 0 fallidas, 0 omitidas; 4 subtests aprobados; 9.89 s.
+- Incluye concurrencia, restricciones, persistencia, consenso y HTTP real.
+- PostgreSQL creó y eliminó una base de pruebas aislada.
+
+E2E, desde backend, con PostgreSQL aislado, Vite temporal y Chrome headless:
+
+  .\venv\Scripts\python.exe -m pytest tests_e2e/test_hu14_presentation_aval.py --ds=config.settings_qa -v --html=qa-results/hu14/reporte_hu14_20261204.html --self-contained-html
+
+- 4 aprobadas, 0 fallidas, 0 omitidas; 98.27 s.
+- Se verificaron rechazo de archivo no PDF, límite de 10 MB, rechazo de jurado
+  no asignado y flujo completo de autor más dos jurados asignados.
+- El flujo completo comprobó PDFs inicial/corregido, persistencia del archivo,
+  progreso 1 de 3 y 2 de 3, votos persistidos y estado final
+  CON AVAL PARA PRESENTACIÓN.
+- Vite, el servidor Django de pruebas y Chrome se cerraron al finalizar; la
+  base de pruebas aislada fue eliminada.
+
+Evidencia E2E generada en backend/qa-results/hu14/:
+
+- hu14_correction_invalid_file.png
+- hu14_correction_over_10mb.png
+- hu14_unassigned_committee_rejected.png
+- hu14_happy_after_first_vote.png
+- hu14_happy_consensus_2_of_3.png
+- reporte_hu14_20261204.html
+
+El reporte previo reporte_hu14.html se conservó sin sobrescribir.
+
+Validaciones fallidas y bloqueadas
+
+- El chequeo estático
+  .\node_modules\.bin\tsc.cmd --noEmit -p tsconfig.json
+  falla con cuatro diagnósticos existentes fuera de los archivos HU-14:
+  TS2322 y TS2345 en ArticleMetadataEditForm.tsx; dos TS2769 en
+  UserListView.tsx. No reporta errores en los componentes HU-14 integrados.
+- No quedan escenarios E2E de HU-14 omitidos ni bloqueos funcionales pendientes.
+
+Referencia de QA previa a la integración frontend
+
+- Backend SQLite: 30 aprobadas, 3 omitidas, 0 fallidas; las omitidas requerían
+  PostgreSQL para concurrencia y HTTP real.
+- En una ejecución previa, el primer intento PostgreSQL con la contraseña del
+  entorno del contenedor falló en setup; al usar las credenciales locales QA
+  la suite pasó. No se alteró configuración.
+
+Integridad final
+
+- Los cinco archivos QA protegidos conservaron sus hashes iniciales hasta la
+  actualización intencional de este informe. Ninguna prueba QA fue sobrescrita.
+- git diff --check: correcto.
+- Sin cambios de rama, commits ni push.
+- La certificación funcional backend y E2E de HU-14 está aprobada; queda
+  registrado aparte el fallo de type-check preexistente en componentes ajenos.

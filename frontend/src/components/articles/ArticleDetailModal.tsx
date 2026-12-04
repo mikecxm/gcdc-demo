@@ -7,6 +7,7 @@ import PdfViewer from './PdfViewer';
 import { PdfVersionManager } from './PdfVersionManager';
 import { DisableArticleModal } from './DisableArticleModal';
 import { ArticleMetadataEditForm } from './ArticleMetadataEditForm';
+import { ArticleCorrectionDetailSection } from './CorrectedSubmissionView';
 import { ArticleEvaluationsSummary } from '../reviews/ArticleEvaluationsSummary';
 import {
   X,
@@ -446,6 +447,15 @@ export const ArticleDetailModal: React.FC<ArticleDetailModalProps> = ({
             </div>
           ) : pdfUrl ? <PdfViewer key={pdfUrl} pdfUrl={pdfUrl} title={article.title} /> : (
             <p role="status" className="py-6 text-sm text-slate-500">Cargando manuscrito PDF...</p>
+          )}
+
+          {role === 'AUTOR' && article.status === 'ACEPTADO' && (
+            <ArticleCorrectionDetailSection
+              article={article}
+              onCorrectionUploaded={() => {
+                setDetailAttempt((attempt) => attempt + 1);
+              }}
+            />
           )}
 
           {role === 'AUTOR' && (
