@@ -305,7 +305,13 @@ class EvaluateArticleConsensusTests(APITestCase):
         after_later_version = self.client.get(assignments_url)
         self.assertEqual(after_later_version.status_code, status.HTTP_200_OK)
         self.assertEqual(after_later_version.data[0]["version_id"], later_version.id)
-        self.assertIsNone(after_later_version.data[0]["evaluation"])
+        # HU-14 conserva el dictamen previo aunque exista una versión posterior.
+        previous_evaluation = after_later_version.data[0]["evaluation"]
+        self.assertIsNotNone(previous_evaluation)
+        self.assertEqual(previous_evaluation["id"], after.data[0]["evaluation"]["id"])
+        self.assertEqual(previous_evaluation["version_id"], self.version.id)
+        self.assertEqual(previous_evaluation["decision"], Decision.ACEPTADO)
+        self.assertEqual(Evaluation.objects.filter(version__article=self.article).count(), 1)
         self.assertTrue(after_later_version.data[0]["has_evaluated"])
 
     def test_article_evaluations_summary_endpoint(self):

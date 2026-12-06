@@ -1,0 +1,149 @@
+HU-16 — QAerick — RESULTADOS PARA TABLA DEL INFORME
+Revalidación del 05/12/2026: 57/57 pruebas backend de HU-13 y HU-16 aprobadas
+en PostgreSQL (8,71 s). Los 10 casos Selenium de HU-13 también pasaron en una
+ejecución separada. Se conservan las mediciones históricas de esta tabla.
+
+Responsable de QA: Erick. Ejecución histórica: 05/12/2026.
+
+PROMPT PARA OTRA IA (COPIAR JUNTO CON ESTE ARCHIVO)
+Redacta una sección de informe académico en español sobre QA de HU-16.
+Usa exclusivamente los resultados de este archivo. Incluye una tabla con ID,
+alcance, escenario, prueba, esperado, observado, estado y duración. Separa
+las 14 pruebas QA nuevas de las 9 de regresión existentes: total 23 aprobadas,
+0 fallidas, 0 errores y 0 omitidas. No inventes resultados ni capturas Selenium:
+HU-16 se verificó con Pytest/Django/PostgreSQL, sin navegador.
+Conserva las duraciones de ponencias de 45 y 60 minutos como escenarios distintos.
+Distingue tiempo de generación de tiempo total del caso y de la suite.
+No equipares 100 % de pruebas aprobadas con cobertura total del código.
+Incluye las limitaciones del volumen y del filtro explícito de advertencias
+de correo. No afirmes cero advertencias globales sin filtros ni corrección
+universal del algoritmo. Utiliza las consultas SQL y evidencias indicadas.
+
+TABLA LISTA PARA COPIAR
+Fuente: backend/qa-results/hu16/results-postgres.xml (JUnit real).
+Duración global: 7,94 s. Las duraciones de caso incluyen su preparación;
+solo measured_seconds corresponde a la medición externa de generate().
+Cada caso nuevo verifica previamente una agenda completa de 150 artículos.
+
+| ID | Alcance | Escenario | Resultado esperado | Resultado observado | Estado | Duración del caso |
+| --- | --- | --- | --- | --- | --- | --- |
+| HU16-01 | QA nueva | 45 min | Sin solapamientos entre pares de sesiones de la misma sala y día; extremos adyacentes permitidos. | Aserciones cumplidas. | APROBADA | 2.415 s |
+| HU16-02 | QA nueva | 60 min | Sin solapamientos entre pares de sesiones de la misma sala y día; extremos adyacentes permitidos. | Aserciones cumplidas. | APROBADA | 0.182 s |
+| HU16-03 | QA nueva | 45 min | Sin coincidencias horarias de autores o coautores compartidos; emails normalizados. | Aserciones cumplidas. | APROBADA | 0.176 s |
+| HU16-04 | QA nueva | 60 min | Sin coincidencias horarias de autores o coautores compartidos; emails normalizados. | Aserciones cumplidas. | APROBADA | 0.176 s |
+| HU16-05 | QA nueva | 45 min | Sin intersecciones con almuerzo; se respetan jornada, duración, fechas y días laborables. | Aserciones cumplidas. | APROBADA | 0.174 s |
+| HU16-06 | QA nueva | 60 min | Sin intersecciones con almuerzo; se respetan jornada, duración, fechas y días laborables. | Aserciones cumplidas. | APROBADA | 0.177 s |
+| HU16-07 | QA nueva | 45 min | Solo artículos habilitados con AVAL_PRESENTACION. | Aserciones cumplidas. | APROBADA | 0.170 s |
+| HU16-08 | QA nueva | 60 min | Solo artículos habilitados con AVAL_PRESENTACION. | Aserciones cumplidas. | APROBADA | 0.175 s |
+| HU16-09 | QA nueva | 45 min | Cinco líneas con 30 sesiones cada una, sala preferida por línea y resumen consistente. | Aserciones cumplidas. | APROBADA | 0.173 s |
+| HU16-10 | QA nueva | 60 min | Cinco líneas con 30 sesiones cada una, sala preferida por línea y resumen consistente. | Aserciones cumplidas. | APROBADA | 0.178 s |
+| HU16-11 | QA nueva | 45 min | SQL: 150 sesiones = 150 artículos distintos agendados = 150 avalados habilitados. | Aserciones cumplidas. | APROBADA | 0.192 s |
+| HU16-12 | QA nueva | 60 min | SQL: 150 sesiones = 150 artículos distintos agendados = 150 avalados habilitados. | Aserciones cumplidas. | APROBADA | 0.178 s |
+| HU16-13 | QA nueva | 45 min | Generación real de 150 artículos en <= 8 s, medida externamente con perf_counter. | Generación: 0.025055 s <= 8 s. | APROBADA | 0.174 s |
+| HU16-14 | QA nueva | 60 min | Generación real de 150 artículos en <= 8 s, medida externamente con perf_counter. | Generación: 0.024015 s <= 8 s. | APROBADA | 0.175 s |
+| HU16-15 | Regresión existente | Fixture de regresión existente | La API rechaza un config_id inexistente. | Aserciones cumplidas. | APROBADA | 2.230 s |
+| HU16-16 | Regresión existente | Fixture de regresión existente | Generación inicial crea configuración y salas. | Aserciones cumplidas. | APROBADA | 0.021 s |
+| HU16-17 | Regresión existente | Fixture de regresión existente | Usuario sin rol COMITE recibe HTTP 403. | Aserciones cumplidas. | APROBADA | 0.059 s |
+| HU16-18 | Regresión existente | Fixture de regresión existente | Regenerar no modifica otras configuraciones ni sus sesiones. | Aserciones cumplidas. | APROBADA | 0.041 s |
+| HU16-19 | Regresión existente | Fixture de regresión existente | Regenerar una agenda publicada devuelve HTTP 409 y conserva sesión y artículo. | Aserciones cumplidas. | APROBADA | 0.027 s |
+| HU16-20 | Regresión existente | Fixture de regresión existente | Regenerar reutiliza la configuración y reemplaza solo sus salas y sesiones. | Aserciones cumplidas. | APROBADA | 0.044 s |
+| HU16-21 | Regresión existente | Fixture de regresión existente | Un fallo revierte los cambios de configuración, salas y sesiones. | Aserciones cumplidas. | APROBADA | 0.028 s |
+| HU16-22 | Regresión existente | Fixture de regresión existente | Generación respeta reglas de salas, participantes, almuerzo, aval y límite de tiempo. | Aserciones cumplidas. | APROBADA | 0.025 s |
+| HU16-23 | Regresión existente | Fixture de regresión existente | Restricción única de sala/día/inicio y borrado en cascada al eliminar sala. | Aserciones cumplidas. | APROBADA | 0.498 s |
+
+IDENTIFICADORES DE EVIDENCIA
+HU16-01: apps.schedule.tests.test_schedule_engine::test_no_room_overlaps[ponencias-45min]
+HU16-02: apps.schedule.tests.test_schedule_engine::test_no_room_overlaps[ponencias-60min]
+HU16-03: apps.schedule.tests.test_schedule_engine::test_no_speaker_overlaps[ponencias-45min]
+HU16-04: apps.schedule.tests.test_schedule_engine::test_no_speaker_overlaps[ponencias-60min]
+HU16-05: apps.schedule.tests.test_schedule_engine::test_no_lunch_intersections[ponencias-45min]
+HU16-06: apps.schedule.tests.test_schedule_engine::test_no_lunch_intersections[ponencias-60min]
+HU16-07: apps.schedule.tests.test_schedule_engine::test_only_enabled_presentation_approved_articles[ponencias-45min]
+HU16-08: apps.schedule.tests.test_schedule_engine::test_only_enabled_presentation_approved_articles[ponencias-60min]
+HU16-09: apps.schedule.tests.test_schedule_engine::test_thematic_distribution[ponencias-45min]
+HU16-10: apps.schedule.tests.test_schedule_engine::test_thematic_distribution[ponencias-60min]
+HU16-11: apps.schedule.tests.test_schedule_engine::test_sql_session_count_matches_eligible_articles[ponencias-45min]
+HU16-12: apps.schedule.tests.test_schedule_engine::test_sql_session_count_matches_eligible_articles[ponencias-60min]
+HU16-13: apps.schedule.tests.test_schedule_engine::test_generation_finishes_within_eight_seconds[ponencias-45min]
+HU16-14: apps.schedule.tests.test_schedule_engine::test_generation_finishes_within_eight_seconds[ponencias-60min]
+HU16-15: apps.schedule.tests.test_schedule_generation.ScheduleGenerationTests::test_config_id_must_reference_an_existing_configuration
+HU16-16: apps.schedule.tests.test_schedule_generation.ScheduleGenerationTests::test_initial_generation_without_config_id_creates_configuration_and_rooms
+HU16-17: apps.schedule.tests.test_schedule_generation.ScheduleGenerationTests::test_non_committee_user_receives_403
+HU16-18: apps.schedule.tests.test_schedule_generation.ScheduleGenerationTests::test_regeneration_preserves_other_configurations_and_their_sessions
+HU16-19: apps.schedule.tests.test_schedule_generation.ScheduleGenerationTests::test_regeneration_returns_409_and_preserves_published_session_and_article
+HU16-20: apps.schedule.tests.test_schedule_generation.ScheduleGenerationTests::test_regeneration_reuses_configuration_and_replaces_only_its_rooms_and_sessions
+HU16-21: apps.schedule.tests.test_schedule_generation.ScheduleGenerationTests::test_regeneration_rolls_back_configuration_rooms_and_sessions_on_failure
+HU16-22: apps.schedule.tests.test_schedule_generation.ScheduleGenerationTests::test_schedule_generation_rules_and_performance
+HU16-23: apps.schedule.tests.test_schedule_generation.ScheduleGenerationTests::test_unique_room_day_time_constraint_and_cascade_delete
+
+DETALLE TÉCNICO, COMANDOS Y LIMITACIONES
+HU-16 — QA de consistencia de la agenda
+Ejecución: 05/12/2026. Base de main incorporada: 4008ccb.
+Rama de trabajo: feature/hu-16-be-schedule.
+
+Archivo: backend/apps/schedule/tests/test_schedule_engine.py.
+No se modificó el algoritmo, la API, los modelos ni el frontend.
+
+Datos: 150 artículos habilitados con AVAL_PRESENTACION, cinco líneas
+temáticas, cinco salas, 30 autores reutilizados y coautores compartidos.
+Se incluyen artículos de cada estado no elegible y un avalado deshabilitado.
+Semana: 7 a 11 de diciembre; jornada 08:00–18:00; almuerzo 12:00–14:00.
+Cada auditoría se ejecuta con ponencias de 45 y de 60 minutos.
+
+Siete auditorías, dos escenarios cada una (14 pruebas):
+1. Todos los pares de sesiones de la misma sala y día satisfacen
+   fin_A <= inicio_B o fin_B <= inicio_A. Se comprueban sesiones adyacentes.
+2. Todos los pares del mismo día que comparten autor o coautor satisfacen
+   la misma desigualdad, incluso en salas distintas. Emails normalizados.
+3. Ninguna sesión intersecta el almuerzo. Además se comprueban jornada,
+   duración, fechas y días laborables.
+4. Todos los artículos agendados tienen AVAL_PRESENTACION y están habilitados.
+5. Se conservan 30 sesiones por línea y una sala preferida por línea cuando
+   existe capacidad suficiente. El resumen coincide con los registros reales.
+6. Consulta SQL: total de sesiones = artículos distintos agendados = total
+   de artículos avalados habilitados = 150. Se compara además la respuesta.
+7. Tiempo externo real de generate(), incluido el acceso a BD y la respuesta,
+   medido con perf_counter, <= 8 segundos. No incluye creación de fixtures ni
+   auditorías posteriores. También se comprueba la métrica interna del motor.
+
+Todas las auditorías exigen primero agenda completa, IDs exactos y cero
+artículos pendientes; no pueden pasar por recibir una agenda vacía.
+Las comparaciones matemáticas no reutilizan el detector de colisiones del motor.
+
+Resultados:
+- SQLite aislado: 14/14 aprobadas en 3,66 s.
+  Generación: 45 min = 0,021317 s; 60 min = 0,024753 s.
+- PostgreSQL local aislado (test_gcdc_hu16_qa): 23/23 aprobadas en 7,94 s,
+  incluyendo las 14 nuevas y las 9 existentes del módulo.
+  Generación: 45 min = 0,025055 s; 60 min = 0,024015 s.
+  Ambas mediciones cumplen <= 8 s para 150 artículos en este equipo.
+  No es una garantía para cualquier volumen o infraestructura.
+
+Comando básico solicitado (desde backend, con el entorno QA seleccionado):
+  .venv/Scripts/python.exe -m pytest apps/schedule/tests/test_schedule_engine.py --ds=config.settings_qa -v
+
+Comando estricto utilizado para las nuevas pruebas y evidencia de tiempo:
+  .venv/Scripts/python.exe -m pytest apps/schedule/tests/test_schedule_engine.py --ds=config.settings_qa -v -s -W error -W "ignore:The EMAIL_:django.utils.deprecation.RemovedInDjango2028Warning" --junitxml=qa-results/hu16/results.xml -o junit_family=legacy
+
+Advertencias: el modo estricto convierte cualquier advertencia no exceptuada
+en error. Se exceptúan únicamente las deprecaciones EMAIL_* preexistentes de
+Django, ajenas al motor de agenda. No se corrigió ni se ocultó esa limitación
+en la configuración del proyecto: el comando básico puede mostrarlas.
+Por tanto, el requisito literal de cero advertencias globales sin filtros
+no está certificado; la suite estricta terminó sin advertencias reportadas
+con la excepción explícita anterior.
+
+Para repetir con PostgreSQL, definir QA_DB_NAME, QA_DB_USER, QA_DB_PASSWORD,
+QA_DB_HOST y QA_DB_PORT antes del comando. Pytest crea test_<QA_DB_NAME>.
+Usar una base de pruebas aislada; no reutilizar una base con datos reales.
+Evidencias locales regenerables:
+  backend/qa-results/hu16/results.xml
+  backend/qa-results/hu16/results-postgres.xml
+El XML incluye las propiedades measured_seconds, articles y duration_minutes.
+
+SQL equivalente a la comprobación automática, sobre la BD de pruebas limpia:
+  SELECT COUNT(*), COUNT(DISTINCT articulo_id) FROM agenda_sesion;
+  SELECT COUNT(*) FROM articulo
+  WHERE status = 'AVAL_PRESENTACION' AND is_enabled = TRUE;
+Resultado en cada escenario: 150, 150 y 150, respectivamente.
+La igualdad se comprueba con capacidad suficiente y sin agendas previas.

@@ -1,3 +1,63 @@
+TABLA LISTA PARA COPIAR AL DOCUMENTO
+Revalidación del 05/12/2026: 10/10 casos Selenium aprobados; tras actualizar
+la comprobación de conservación del dictamen previo incorporada por HU-14,
+57/57 pruebas backend de HU-13 y HU-16 aprobadas en PostgreSQL (8,71 s).
+Son ejecuciones separadas; las duraciones históricas de la tabla no se alteran.
+El endpoint de asignaciones devuelve la versión más reciente y conserva la
+evaluación anterior, identificada por su propia version_id, sin duplicarla.
+
+Responsable de QA: Erick. Resultados históricos de la ejecución documentada
+del 29/11/2026; no representan una medición nueva.
+APROBADA significa que las aserciones del resultado esperado se cumplieron.
+Los pasos, identificadores y evidencias detalladas se conservan más abajo.
+
+| ID | Alcance | Tipo | Caso | Resultado esperado y comprobado | Estado | Duración |
+| --- | --- | --- | --- | --- | --- | --- |
+| QA-01 | HU-13 | Integración backend — Pytest/Django/APIClient | Consenso A-A-A | EN_REVISION después de votos 1 y 2; ACEPTADO después del tercero. Se cumplen todas las comprobaciones comunes backend, incluidos HTTP 201, conteos y auditoría única. | APROBADA (Passed). | 00:00:02 |
+| QA-02 | HU-13 | Integración backend — Pytest/Django/APIClient | Consenso A-A-R | EN_REVISION después de votos 1 y 2; ACEPTADO después del tercero. Se cumplen todas las comprobaciones comunes backend, incluidos HTTP 201, conteos y auditoría única. | APROBADA (Passed). | 71 ms |
+| QA-03 | HU-13 | Integración backend — Pytest/Django/APIClient | Consenso A-R-A | EN_REVISION después de votos 1 y 2; ACEPTADO después del tercero. Se cumplen todas las comprobaciones comunes backend, incluidos HTTP 201, conteos y auditoría única. | APROBADA (Passed). | 68 ms |
+| QA-04 | HU-13 | Integración backend — Pytest/Django/APIClient | Consenso A-R-R | EN_REVISION después de votos 1 y 2; RECHAZADO después del tercero. Se cumplen todas las comprobaciones comunes backend, incluidos HTTP 201, conteos y auditoría única. | APROBADA (Passed). | 69 ms |
+| QA-05 | HU-13 | Integración backend — Pytest/Django/APIClient | Consenso R-A-A | EN_REVISION después de votos 1 y 2; ACEPTADO después del tercero. Se cumplen todas las comprobaciones comunes backend, incluidos HTTP 201, conteos y auditoría única. | APROBADA (Passed). | 68 ms |
+| QA-06 | HU-13 | Integración backend — Pytest/Django/APIClient | Consenso R-A-R | EN_REVISION después de votos 1 y 2; RECHAZADO después del tercero. Se cumplen todas las comprobaciones comunes backend, incluidos HTTP 201, conteos y auditoría única. | APROBADA (Passed). | 69 ms |
+| QA-07 | HU-13 | Integración backend — Pytest/Django/APIClient | Consenso R-R-A | EN_REVISION después de votos 1 y 2; RECHAZADO después del tercero. Se cumplen todas las comprobaciones comunes backend, incluidos HTTP 201, conteos y auditoría única. | APROBADA (Passed). | 68 ms |
+| QA-08 | HU-13 | Integración backend — Pytest/Django/APIClient | Consenso R-R-R | EN_REVISION después de votos 1 y 2; RECHAZADO después del tercero. Se cumplen todas las comprobaciones comunes backend, incluidos HTTP 201, conteos y auditoría única. | APROBADA (Passed). | 78 ms |
+| QA-09 | HU-13 | Integración backend — Pytest/Django/APIClient | Consultar el resumen antes y después de tres votos A-R-A | HTTP 200; inicialmente 3 asignados, 0 completados y sin veredicto; al final 3 completados y ACEPTADO. | APROBADA (Passed). | 98 ms |
+| QA-10 | HU-13 | Integración backend — Pytest/Django/APIClient | Enviar A-A-R mediante la API | Tres HTTP 201; EN_REVISION tras votos 1 y 2; ACEPTADO tras el tercero; contadores 1, 2 y 3. | APROBADA (Passed). | 67 ms |
+| QA-11 | HU-13 | Integración backend — Pytest/Django/APIClient | Enviar R-R-A mediante la API | Tres HTTP 201; EN_REVISION tras votos 1 y 2; RECHAZADO tras el tercero; contadores 1, 2 y 3. | APROBADA (Passed). | 75 ms |
+| QA-12 | HU-13 | Integración backend — Pytest/Django/APIClient | Un mismo jurado envía aceptación y vuelve a enviar rechazo sobre la misma versión | Primer envío HTTP 201; segundo HTTP 400; permanece un solo voto y estado EN_REVISION. | APROBADA (Passed). | 48 ms |
+| QA-13 | HU-13 | Integración backend — Pytest/Django/APIClient | Consultar asignaciones antes y después de votar | HTTP 200; una asignación con artículo/versión correctos; evaluación inicialmente nula y luego con decisión ACEPTADO. | APROBADA (Passed). | 53 ms |
+| QA-14 | HU-13 | Integración backend — Pytest/Django/APIClient | Usuario COMITE no asignado intenta evaluar | HTTP 403 y cero evaluaciones persistidas. | APROBADA (Passed). | 28 ms |
+| QA-15 | HU-13 | Integración backend — Pytest/Django/APIClient | Enviar A-R-A mediante la API | Tres HTTP 201; el empate de los dos primeros votos conserva EN_REVISION; tercer voto fija ACEPTADO. | APROBADA (Passed). | 69 ms |
+| QA-16 | HU-13 | Integración backend — Pytest/Django/APIClient | Enviar tres solicitudes inválidas: originalidad 6.0; comentario Muy corto.; decisión AVALADO | HTTP 400 para cada solicitud. Son tres comprobaciones dentro de una sola prueba Pytest. | APROBADA (Passed). | 34 ms |
+| QA-17 | HU-12 (regresión) | Integración backend — Pytest/Django/APIClient | Administrador asigna exactamente tres jurados elegibles | HTTP 200; tres asignaciones persistidas con los IDs esperados y artículo EN_REVISION. | APROBADA (Passed). | 150 ms |
+| QA-18 | HU-12 (regresión) | Integración backend — Pytest/Django/APIClient | Intentar asignar al autor responsable como jurado | HTTP 400; artículo conserva POSTULADO y no se crean asignaciones. | APROBADA (Passed). | 45 ms |
+| QA-19 | HU-12 (regresión) | Integración backend — Pytest/Django/APIClient | Intentar asignar a un coautor como jurado | HTTP 400 y artículo conserva POSTULADO. | APROBADA (Passed). | 43 ms |
+| QA-20 | HU-12 (regresión) | Integración backend — Pytest/Django/APIClient | Enviar IDs repetidos entre los tres jurados propuestos | HTTP 400. | APROBADA (Passed). | 34 ms |
+| QA-21 | HU-12 (regresión) | Integración backend — Pytest/Django/APIClient | Intentar asignar menos de tres jurados | HTTP 400. | APROBADA (Passed). | 33 ms |
+| QA-22 | HU-12 (regresión) | Integración backend — Pytest/Django/APIClient | Intentar asignar más de tres jurados | HTTP 400. | APROBADA (Passed). | 33 ms |
+| QA-23 | HU-12 (regresión) | Integración backend — Pytest/Django/APIClient | Intentar asignar a un usuario con solo rol AUTOR | HTTP 400. | APROBADA (Passed). | 44 ms |
+| QA-24 | HU-12 (regresión) | Integración backend — Pytest/Django/APIClient | Reasignar jurados a un artículo que ya tiene tres | HTTP 400 y mensaje indicando que ya tiene tres jurados. | APROBADA (Passed). | 36 ms |
+| QA-25 | HU-12 (regresión) | Integración backend — Pytest/Django/APIClient | Intentar asignar jurados a un artículo ACEPTADO | HTTP 400 y mensaje indicando que se requiere POSTULADO. | APROBADA (Passed). | 58 ms |
+| QA-26 | HU-12 (regresión) | Integración backend — Pytest/Django/APIClient | Intentar asignar jurados a un artículo inexistente | HTTP 404. | APROBADA (Passed). | 34 ms |
+| QA-27 | HU-12 (regresión) | Integración backend — Pytest/Django/APIClient | Usuario con solo rol AUTOR intenta asignar jurados | HTTP 403. | APROBADA (Passed). | 35 ms |
+| QA-28 | HU-12 (regresión) | Integración backend — Pytest/Django/APIClient | Usuario COMITE que es autor del artículo consulta sugerencias e intenta asignar jurados | Ambas solicitudes HTTP 403; mensaje de conflicto de interés; permanece POSTULADO sin asignaciones. | APROBADA (Passed). | 41 ms |
+| QA-29 | HU-12 (regresión) | Integración backend — Pytest/Django/APIClient | Un miembro del comité asigna tres jurados elegibles | HTTP 200 y artículo EN_REVISION. | APROBADA (Passed). | 46 ms |
+| QA-30 | HU-12 (regresión) | Integración backend — Pytest/Django/APIClient | Consultar sugerencias de jurados con un coautor registrado | HTTP 200; se excluyen el autor y el comité con email de coautor; se incluyen los tres candidatos elegibles comprobados. | APROBADA (Passed). | 41 ms |
+| QA-31 | HU-12 (regresión) | Integración backend — Pytest/Django/APIClient | Consultar sugerencias cuando un candidato ya tiene dos artículos | HTTP 200; carga en orden ascendente; candidato precargado informa dos asignaciones. | APROBADA (Passed). | 40 ms |
+| QA-32 | HU-12 (regresión) | Integración backend — Pytest/Django/APIClient | Usuario anónimo intenta asignar jurados | HTTP 401. | APROBADA (Passed). | 32 ms |
+| QA-33 | HU-13 | Integración concurrente — tres hilos/APIClient/PostgreSQL | Tres jurados envían simultáneamente | Tres HTTP 201; tres evaluaciones; estado ACEPTADO; una sola auditoría de estado. | APROBADA (Passed). | 469 ms |
+| QA-34 | HU-13 | Integración concurrente — tres hilos/APIClient/PostgreSQL | Tres envíos simultáneos del mismo jurado | Un HTTP 201 y dos HTTP 400; una evaluación; estado EN_REVISION; cero auditorías de estado. | APROBADA (Passed). | 517 ms |
+| QA-35 | HU-13 | Funcional E2E — Selenium/Chrome | Rúbrica sin Pertinencia | Botón Enviar deshabilitado, alerta de validación visible y cero evaluaciones en BD; se cumplen las comprobaciones comunes de PDF/CORS. | APROBADA (Passed). | 00:00:08 |
+| QA-36 | HU-13 | Funcional E2E — Selenium/Chrome | Comentario menor de 30 caracteres | Botón Enviar deshabilitado, alerta de validación visible y cero evaluaciones en BD; se cumplen las comprobaciones comunes de PDF/CORS. | APROBADA (Passed). | 00:00:08 |
+| QA-37 | HU-13 | Funcional E2E — Selenium/Chrome | Consenso A-A-A | EN_REVISION después de votos 1 y 2; ACEPTADO después del tercero. Se cumplen todas las comprobaciones comunes E2E, incluido dictamen visible, recarga, bloqueo tras envío y auditoría. | APROBADA (Passed). | 00:00:15 |
+| QA-38 | HU-13 | Funcional E2E — Selenium/Chrome | Consenso A-A-R | EN_REVISION después de votos 1 y 2; ACEPTADO después del tercero. Se cumplen todas las comprobaciones comunes E2E, incluido dictamen visible, recarga, bloqueo tras envío y auditoría. | APROBADA (Passed). | 00:00:14 |
+| QA-39 | HU-13 | Funcional E2E — Selenium/Chrome | Consenso A-R-A | EN_REVISION después de votos 1 y 2; ACEPTADO después del tercero. Se cumplen todas las comprobaciones comunes E2E, incluido dictamen visible, recarga, bloqueo tras envío y auditoría. | APROBADA (Passed). | 00:00:14 |
+| QA-40 | HU-13 | Funcional E2E — Selenium/Chrome | Consenso A-R-R | EN_REVISION después de votos 1 y 2; RECHAZADO después del tercero. Se cumplen todas las comprobaciones comunes E2E, incluido dictamen visible, recarga, bloqueo tras envío y auditoría. | APROBADA (Passed). | 00:00:15 |
+| QA-41 | HU-13 | Funcional E2E — Selenium/Chrome | Consenso R-A-A | EN_REVISION después de votos 1 y 2; ACEPTADO después del tercero. Se cumplen todas las comprobaciones comunes E2E, incluido dictamen visible, recarga, bloqueo tras envío y auditoría. | APROBADA (Passed). | 00:00:14 |
+| QA-42 | HU-13 | Funcional E2E — Selenium/Chrome | Consenso R-A-R | EN_REVISION después de votos 1 y 2; RECHAZADO después del tercero. Se cumplen todas las comprobaciones comunes E2E, incluido dictamen visible, recarga, bloqueo tras envío y auditoría. | APROBADA (Passed). | 00:00:15 |
+| QA-43 | HU-13 | Funcional E2E — Selenium/Chrome | Consenso R-R-A | EN_REVISION después de votos 1 y 2; RECHAZADO después del tercero. Se cumplen todas las comprobaciones comunes E2E, incluido dictamen visible, recarga, bloqueo tras envío y auditoría. | APROBADA (Passed). | 00:00:15 |
+| QA-44 | HU-13 | Funcional E2E — Selenium/Chrome | Consenso R-R-R | EN_REVISION después de votos 1 y 2; RECHAZADO después del tercero. Se cumplen todas las comprobaciones comunes E2E, incluido dictamen visible, recarga, bloqueo tras envío y auditoría. | APROBADA (Passed). | 00:00:15 |
+
 INSUMO PARA IA: TABLA DE PRUEBAS Y RESULTADOS HU-13 / INFORME 2
 Fecha de la ejecución documentada: 29/11/2026 (America/Bogota).
 Rama: feature/hu-13-fe-evaluation.
