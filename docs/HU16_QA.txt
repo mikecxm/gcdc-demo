@@ -1,0 +1,70 @@
+HU-16 — QA de consistencia de la agenda
+Ejecución: 05/12/2026. Base de main incorporada: 4008ccb.
+Rama de trabajo: feature/hu-16-be-schedule.
+
+Archivo: backend/apps/schedule/tests/test_schedule_engine.py.
+No se modificó el algoritmo, la API, los modelos ni el frontend.
+
+Datos: 150 artículos habilitados con AVAL_PRESENTACION, cinco líneas
+temáticas, cinco salas, 30 autores reutilizados y coautores compartidos.
+Se incluyen artículos de cada estado no elegible y un avalado deshabilitado.
+Semana: 7 a 11 de diciembre; jornada 08:00–18:00; almuerzo 12:00–14:00.
+Cada auditoría se ejecuta con ponencias de 45 y de 60 minutos.
+
+Siete auditorías, dos escenarios cada una (14 pruebas):
+1. Todos los pares de sesiones de la misma sala y día satisfacen
+   fin_A <= inicio_B o fin_B <= inicio_A. Se comprueban sesiones adyacentes.
+2. Todos los pares del mismo día que comparten autor o coautor satisfacen
+   la misma desigualdad, incluso en salas distintas. Emails normalizados.
+3. Ninguna sesión intersecta el almuerzo. Además se comprueban jornada,
+   duración, fechas y días laborables.
+4. Todos los artículos agendados tienen AVAL_PRESENTACION y están habilitados.
+5. Se conservan 30 sesiones por línea y una sala preferida por línea cuando
+   existe capacidad suficiente. El resumen coincide con los registros reales.
+6. Consulta SQL: total de sesiones = artículos distintos agendados = total
+   de artículos avalados habilitados = 150. Se compara además la respuesta.
+7. Tiempo externo real de generate(), incluido el acceso a BD y la respuesta,
+   medido con perf_counter, <= 8 segundos. No incluye creación de fixtures ni
+   auditorías posteriores. También se comprueba la métrica interna del motor.
+
+Todas las auditorías exigen primero agenda completa, IDs exactos y cero
+artículos pendientes; no pueden pasar por recibir una agenda vacía.
+Las comparaciones matemáticas no reutilizan el detector de colisiones del motor.
+
+Resultados:
+- SQLite aislado: 14/14 aprobadas en 3,66 s.
+  Generación: 45 min = 0,021317 s; 60 min = 0,024753 s.
+- PostgreSQL local aislado (test_gcdc_hu16_qa): 23/23 aprobadas en 7,94 s,
+  incluyendo las 14 nuevas y las 9 existentes del módulo.
+  Generación: 45 min = 0,025055 s; 60 min = 0,024015 s.
+  Ambas mediciones cumplen <= 8 s para 150 artículos en este equipo.
+  No es una garantía para cualquier volumen o infraestructura.
+
+Comando básico solicitado (desde backend, con el entorno QA seleccionado):
+  .venv/Scripts/python.exe -m pytest apps/schedule/tests/test_schedule_engine.py --ds=config.settings_qa -v
+
+Comando estricto utilizado para las nuevas pruebas y evidencia de tiempo:
+  .venv/Scripts/python.exe -m pytest apps/schedule/tests/test_schedule_engine.py --ds=config.settings_qa -v -s -W error -W "ignore:The EMAIL_:django.utils.deprecation.RemovedInDjango2028Warning" --junitxml=qa-results/hu16/results.xml -o junit_family=legacy
+
+Advertencias: el modo estricto convierte cualquier advertencia no exceptuada
+en error. Se exceptúan únicamente las deprecaciones EMAIL_* preexistentes de
+Django, ajenas al motor de agenda. No se corrigió ni se ocultó esa limitación
+en la configuración del proyecto: el comando básico puede mostrarlas.
+Por tanto, el requisito literal de cero advertencias globales sin filtros
+no está certificado; la suite estricta terminó sin advertencias reportadas
+con la excepción explícita anterior.
+
+Para repetir con PostgreSQL, definir QA_DB_NAME, QA_DB_USER, QA_DB_PASSWORD,
+QA_DB_HOST y QA_DB_PORT antes del comando. Pytest crea test_<QA_DB_NAME>.
+Usar una base de pruebas aislada; no reutilizar una base con datos reales.
+Evidencias locales regenerables:
+  backend/qa-results/hu16/results.xml
+  backend/qa-results/hu16/results-postgres.xml
+El XML incluye las propiedades measured_seconds, articles y duration_minutes.
+
+SQL equivalente a la comprobación automática, sobre la BD de pruebas limpia:
+  SELECT COUNT(*), COUNT(DISTINCT articulo_id) FROM agenda_sesion;
+  SELECT COUNT(*) FROM articulo
+  WHERE status = 'AVAL_PRESENTACION' AND is_enabled = TRUE;
+Resultado en cada escenario: 150, 150 y 150, respectivamente.
+La igualdad se comprueba con capacidad suficiente y sin agendas previas.
