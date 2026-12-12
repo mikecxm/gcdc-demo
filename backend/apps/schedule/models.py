@@ -58,6 +58,21 @@ class Sala(models.Model):
         return f"{self.nombre_sala} (cap. {self.capacidad})"
 
 
+class Agenda(models.Model):
+    """Metadatos de publicación de la agenda oficial."""
+
+    is_published = models.BooleanField(_("publicada"), default=False)
+    published_at = models.DateTimeField(
+        _("fecha de publicación"), null=True, blank=True
+    )
+    version = models.PositiveIntegerField(_("versión"), default=1)
+
+    class Meta:
+        db_table = "agenda"
+        verbose_name = _("agenda")
+        verbose_name_plural = _("agendas")
+
+
 class AgendaSesion(models.Model):
     """Sesión programada para un artículo con aval para presentación."""
 
