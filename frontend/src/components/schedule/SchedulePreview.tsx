@@ -1,20 +1,22 @@
 import type { ScheduleGenerateResponse } from '../../types/schedule';
+import { InteractiveScheduleBoard } from './InteractiveScheduleBoard';
+import type { ScheduleWorkspaceSnapshot } from './scheduleWorkspaceStorage';
 
 interface SchedulePreviewProps {
   schedule: ScheduleGenerateResponse;
+  isDemo: boolean;
+  workspace: ScheduleWorkspaceSnapshot;
+  onWorkspaceChange: (workspace: ScheduleWorkspaceSnapshot) => void;
+  onResetDemo: () => void;
 }
 
-const formatDay = (value: string) => {
-  const [year, month, day] = value.split('-').map(Number);
-  return new Intl.DateTimeFormat('es', {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  }).format(new Date(year, month - 1, day));
-};
-
-export const SchedulePreview = ({ schedule }: SchedulePreviewProps) => (
+export const SchedulePreview = ({
+  schedule,
+  isDemo,
+  workspace,
+  onWorkspaceChange,
+  onResetDemo,
+}: SchedulePreviewProps) => (
   <section
     data-testid="hu16-schedule-preview"
     aria-labelledby="schedule-preview-title"
@@ -22,13 +24,15 @@ export const SchedulePreview = ({ schedule }: SchedulePreviewProps) => (
   >
     <div>
       <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">
-        Generación completada
+        {isDemo ? 'Agenda de demostración' : 'Generación completada'}
       </p>
       <h2 id="schedule-preview-title" className="mt-1 text-xl font-bold text-slate-900">
-        Agenda generada
+        {isDemo ? 'Agenda demo' : 'Agenda generada'}
       </h2>
       <p className="mt-1 text-sm text-slate-600">
-        La agenda se generó y guardó en el servidor. Configuración #{schedule.config_id}.
+        {isDemo
+          ? 'Agenda de prueba local distribuida de lunes a viernes en tres salas.'
+          : `La agenda se generó y guardó en el servidor. Configuración #${schedule.config_id}.`}
       </p>
     </div>
 
@@ -103,60 +107,10 @@ export const SchedulePreview = ({ schedule }: SchedulePreviewProps) => (
       )}
     </section>
 
-    <section aria-labelledby="schedule-matrix-title">
-      <h3 id="schedule-matrix-title" className="text-sm font-semibold text-slate-900">
-        Matriz de horarios por día y sala
-      </h3>
-      {schedule.schedule_matrix.length === 0 ? (
-        <p className="mt-2 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
-          El servidor no devolvió sesiones programadas.
-        </p>
-      ) : (
-        <div className="mt-3 space-y-5">
-          {schedule.schedule_matrix.map((day) => (
-            <section
-              key={day.dia_semana}
-              aria-label={formatDay(day.dia_semana)}
-              className="rounded-xl border border-slate-200 p-4"
-            >
-              <h4 className="font-semibold capitalize text-slate-900">
-                {formatDay(day.dia_semana)}
-              </h4>
-              <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                {day.salas.map((room, roomIndex) => (
-                  <section
-                    key={`${day.dia_semana}-${room.nombre_sala}-${roomIndex}`}
-                    aria-label={`Sala ${room.nombre_sala}`}
-                    className="rounded-xl bg-slate-50 p-3"
-                  >
-                    <h5 className="text-sm font-semibold text-slate-800">
-                      {room.nombre_sala}
-                    </h5>
-                    <ul className="mt-2 space-y-2">
-                      {room.sesiones.map((session) => (
-                        <li
-                          key={session.id}
-                          className="rounded-lg border border-slate-200 bg-white p-3"
-                        >
-                          <p className="text-xs font-semibold text-indigo-700">
-                            {session.hora_inicio.slice(0, 5)}–{session.hora_fin.slice(0, 5)}
-                          </p>
-                          <p className="mt-1 text-sm font-medium text-slate-900">
-                            {session.titulo_articulo}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-600">
-                            {session.linea_tematica} · {session.autor_responsable}
-                          </p>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
-    </section>
+    <InteractiveScheduleBoard
+      workspace={workspace}
+      onWorkspaceChange={onWorkspaceChange}
+      onResetDemo={onResetDemo}
+    />
   </section>
 );

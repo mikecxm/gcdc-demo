@@ -9,6 +9,13 @@ let buildScheduleGenerateRequest;
 let getScheduleApiErrorMessage;
 let scheduleResultReducer;
 let scheduleConfigSchema;
+let getScheduleMoveConflict;
+let getScheduleTimeSlots;
+let getWeekdayDates;
+let moveScheduleSession;
+let createDemoWorkspace;
+let readScheduleWorkspace;
+let saveScheduleWorkspace;
 
 const validConfiguration = {
   fecha_inicio_evento_lunes: '2026-12-07',
@@ -44,6 +51,20 @@ before(async () => {
   ));
   ({ scheduleResultReducer } = await vite.ssrLoadModule(
     '/src/components/schedule/scheduleResultState.ts'
+  ));
+  ({
+    getScheduleMoveConflict,
+    getScheduleTimeSlots,
+    getWeekdayDates,
+    moveScheduleSession,
+  } = await vite.ssrLoadModule(
+    '/src/components/schedule/scheduleBoardUtils.ts'
+  ));
+  ({ createDemoWorkspace } = await vite.ssrLoadModule(
+    '/src/components/schedule/scheduleDemo.ts'
+  ));
+  ({ readScheduleWorkspace, saveScheduleWorkspace } = await vite.ssrLoadModule(
+    '/src/components/schedule/scheduleWorkspaceStorage.ts'
   ));
 });
 
@@ -189,4 +210,156 @@ test('generation errors preserve the current schedule config_id', () => {
     failed.requestError,
     'La agenda contiene sesiones publicadas y no puede regenerarse.'
   );
+});
+
+test('schedule board detects room and speaker overlaps before moving a session', () => {
+  const moving = {
+    id: 1,
+    articulo_id: 10,
+    titulo_articulo: 'Artículo uno',
+    linea_tematica: 'Sistemas',
+    autor_responsable: 'Ana',
+    sala_id: 1,
+    nombre_sala: 'Sala A',
+    dia_semana: '2026-12-07',
+    hora_inicio: '08:00:00',
+    hora_fin: '08:45:00',
+    agenda_publicada: false,
+  };
+  const sameSpeaker = {
+    ...moving,
+    id: 2,
+    articulo_id: 11,
+    sala_id: 2,
+    nombre_sala: 'Sala B',
+    hora_inicio: '09:00:00',
+    hora_fin: '09:45:00',
+  };
+  const sameRoom = {
+    ...sameSpeaker,
+    id: 3,
+    autor_responsable: 'Luis',
+    sala_id: 1,
+    nombre_sala: 'Sala A',
+  };
+
+  assert.match(
+    getScheduleMoveConflict(
+      moving,
+      { day: '2026-12-07', roomId: 3, startTime: '09:15:00' },
+      [moving, sameSpeaker]
+    ),
+    /Ana ya tiene otra ponencia/
+  );
+  assert.match(
+    getScheduleMoveConflict(
+      moving,
+      { day: '2026-12-07', roomId: 1, startTime: '09:15:00' },
+      [moving, sameRoom]
+    ),
+    /Sala A ya tiene una ponencia/
+  );
+
+  const moved = moveScheduleSession(moving, {
+    day: '2026-12-08',
+    roomId: 2,
+    startTime: '10:30:00',
+  });
+  assert.equal(moved.dia_semana, '2026-12-08');
+  assert.equal(moved.sala_id, 2);
+  assert.equal(moved.hora_inicio, '10:30:00');
+  assert.equal(moved.hora_fin, '11:15:00');
+});
+
+test('schedule board builds weekdays and skips lunch-overlapping slots', () => {
+  assert.deepEqual(getWeekdayDates(validConfiguration), [
+    '2026-12-07',
+    '2026-12-08',
+    '2026-12-09',
+    '2026-12-10',
+    '2026-12-11',
+  ]);
+  const times = getScheduleTimeSlots(validConfiguration);
+  assert.ok(times.includes('11:00:00'));
+  assert.ok(!times.includes('11:45:00'));
+  assert.ok(!times.includes('12:30:00'));
+  assert.ok(times.includes('13:15:00'));
+});
+
+test('demo schedule spans weekdays and includes a reproducible speaker collision', () => {
+  const demo = createDemoWorkspace(new Date(2026, 11, 12, 12));
+  const sessions = demo.sessions;
+
+  assert.equal(demo.source, 'demo');
+  assert.equal(demo.configuration.fecha_inicio_evento_lunes, '2026-12-14');
+  assert.equal(demo.schedule.schedule_matrix.length, 5);
+  assert.equal(demo.schedule.schedule_matrix[0].salas.length, 3);
+  assert.ok(sessions.length >= 50);
+  assert.ok(sessions.every((item) => {
+    const startMinutes =
+      Number(item.hora_inicio.slice(0, 2)) * 60 +
+      Number(item.hora_inicio.slice(3, 5));
+    const endMinutes = startMinutes + 45;
+    const expectedEnd = `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}:00`;
+    return item.hora_fin === expectedEnd;
+  }));
+
+  const anaSessions = sessions.filter(
+    (item) =>
+      item.autor_responsable === 'Ana María Torres' &&
+      item.dia_semana === '2026-12-14'
+  );
+  assert.equal(anaSessions.length, 2);
+  assert.notEqual(anaSessions[0].hora_inicio, anaSessions[1].hora_inicio);
+  assert.equal(
+    sessions.some(
+      (item) =>
+        item.dia_semana === '2026-12-14' &&
+        item.sala_id === 103 &&
+        item.hora_inicio === '09:30:00'
+    ),
+    false
+  );
+  assert.match(
+    getScheduleMoveConflict(
+      anaSessions[0],
+      { day: '2026-12-14', roomId: 103, startTime: '09:30:00' },
+      sessions
+    ),
+    /Ana María Torres ya tiene otra ponencia/
+  );
+});
+
+test('schedule workspace survives reload through sessionStorage', () => {
+  const previousWindow = globalThis.window;
+  const values = new Map();
+  globalThis.window = {
+    sessionStorage: {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => values.set(key, value),
+    },
+  };
+
+  try {
+    const workspace = createDemoWorkspace(new Date(2026, 11, 12, 12));
+    const firstSession = workspace.sessions[0];
+    const movedSession = moveScheduleSession(firstSession, {
+      day: '2026-12-15',
+      roomId: 102,
+      startTime: '11:00:00',
+    });
+    workspace.sessions[0] = movedSession;
+    workspace.published = true;
+    saveScheduleWorkspace(workspace);
+    const restored = readScheduleWorkspace();
+    assert.deepEqual(restored, workspace);
+    assert.equal(restored.sessions[0].dia_semana, '2026-12-15');
+    assert.equal(restored.published, true);
+  } finally {
+    if (previousWindow === undefined) {
+      delete globalThis.window;
+    } else {
+      globalThis.window = previousWindow;
+    }
+  }
 });

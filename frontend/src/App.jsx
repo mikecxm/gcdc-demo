@@ -47,6 +47,7 @@ function App() {
   const role = session?.activeRole;
   const canManageUsers = session?.roles.some((userRole) => userRole === 'ADMIN' || userRole === 'COMITE');
   const canAccessPublicationAval = role === 'COMITE';
+  const canAccessSchedule = Boolean(role);
 
   // Estados de navegación y vistas
   const [currentView, setCurrentView] = useState(() => {
@@ -96,7 +97,7 @@ function App() {
       return canAccessPublicationAval ? 'aval-publicacion' : 'articulos';
     }
     if (hash === '#agenda') {
-      return role === 'COMITE' ? 'agenda' : 'articulos';
+      return canAccessSchedule ? 'agenda' : 'articulos';
     }
     return 'articulos'; // Pestaña de artículos por defecto
   });
@@ -138,8 +139,8 @@ function App() {
         if (!canAccessPublicationAval) window.location.hash = '#articulos';
       } else if (hash === '#agenda') {
         setCurrentView('workspace');
-        setWorkspaceTab(role === 'COMITE' ? 'agenda' : 'articulos');
-        if (role !== 'COMITE') window.location.hash = '#articulos';
+        setWorkspaceTab(canAccessSchedule ? 'agenda' : 'articulos');
+        if (!canAccessSchedule) window.location.hash = '#articulos';
       } else if (hash === '#registro' || hash === '#public') {
         setCurrentView('public');
         return;
@@ -151,7 +152,7 @@ function App() {
 
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
-  }, [canAccessPublicationAval, canAccessReviewerAssignment, role]);
+  }, [canAccessPublicationAval, canAccessReviewerAssignment, canAccessSchedule, role]);
 
   const navigateTo = (view, tab) => {
     setIsSubmissionOpen(false);
@@ -177,8 +178,7 @@ function App() {
       (workspaceTab === 'jurados' && nextRole === 'AUTOR') ||
       (workspaceTab === 'version-corregida' && nextRole !== 'AUTOR') ||
       (workspaceTab === 'entrega-final' && nextRole !== 'AUTOR') ||
-      (workspaceTab === 'aval-publicacion' && nextRole !== 'COMITE') ||
-      (workspaceTab === 'agenda' && nextRole !== 'COMITE')
+      (workspaceTab === 'aval-publicacion' && nextRole !== 'COMITE')
     ) {
       setWorkspaceTab('articulos');
       window.location.hash = '#articulos';
@@ -504,7 +504,7 @@ function App() {
                 </button>
               )}
 
-              {role === 'COMITE' && (
+              {canAccessSchedule && (
                 <button
                   type="button"
                   onClick={() => navigateTo('workspace', 'evaluaciones')}
@@ -784,7 +784,7 @@ function App() {
                 <PublicationAvalView />
               )}
 
-              {workspaceTab === 'agenda' && role === 'COMITE' && (
+              {workspaceTab === 'agenda' && canAccessSchedule && (
                 <ScheduleConfigWizard />
               )}
 

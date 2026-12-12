@@ -1,7 +1,8 @@
-import { useEffect, useReducer, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { AlertCircle, Loader2, Plus, Trash2 } from 'lucide-react';
+import { useAuth } from '../../context/SessionContext';
 import {
   buildScheduleGenerateRequest,
   generateSchedule,
@@ -9,42 +10,79 @@ import {
 } from '../../services/scheduleApi';
 import type { ScheduleGenerateConfiguration } from '../../types/schedule';
 import { scheduleConfigSchema, type ScheduleConfigValues } from './scheduleConfigSchema';
-import { scheduleResultReducer } from './scheduleResultState';
+import { createDemoWorkspace } from './scheduleDemo';
+import {
+  flattenScheduleSessions,
+  getScheduleStorageErrorMessage,
+  readScheduleWorkspace,
+  saveScheduleWorkspace,
+  type ScheduleWorkspaceSnapshot,
+} from './scheduleWorkspaceStorage';
 import { SchedulePreview } from './SchedulePreview';
 
 const fieldClassName =
   'mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20';
 
 export const ScheduleConfigWizard = () => {
-  const [{ schedule, requestError }, dispatchResult] = useReducer(
-    scheduleResultReducer,
-    { schedule: null, requestError: null }
+  const { session } = useAuth();
+  const role = session?.activeRole;
+  const canGenerate = role === 'COMITE';
+  const [initialWorkspaceState] = useState(() => {
+    try {
+      return { workspace: readScheduleWorkspace(), error: null };
+    } catch (error: unknown) {
+      return {
+        workspace: null,
+        error: getScheduleStorageErrorMessage(error),
+      };
+    }
+  });
+  const [workspace, setWorkspace] = useState<ScheduleWorkspaceSnapshot | null>(
+    initialWorkspaceState.workspace
   );
+  const [storageError, setStorageError] = useState<string | null>(
+    initialWorkspaceState.error
+  );
+  const [requestError, setRequestError] = useState<string | null>(null);
   const [pendingConfiguration, setPendingConfiguration] =
     useState<ScheduleGenerateConfiguration | null>(null);
   const [isConfirmingRegeneration, setIsConfirmingRegeneration] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const generationInProgress = useRef(false);
   const confirmationHeadingRef = useRef<HTMLHeadingElement>(null);
+  const schedule = workspace?.schedule ?? null;
+
+  const persistWorkspace = (nextWorkspace: ScheduleWorkspaceSnapshot) => {
+    setWorkspace(nextWorkspace);
+    try {
+      saveScheduleWorkspace(nextWorkspace);
+      setStorageError(null);
+    } catch (error: unknown) {
+      setStorageError(getScheduleStorageErrorMessage(error));
+    }
+  };
 
   const {
     register,
     control,
+    reset,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<ScheduleConfigValues>({
     resolver: zodResolver(scheduleConfigSchema),
     mode: 'onBlur',
-    defaultValues: {
-      fecha_inicio_evento_lunes: '',
-      fecha_fin_evento_viernes: '',
-      duracion_ponencia_minutos: 45,
-      hora_inicio_jornada: '08:00',
-      hora_fin_jornada: '18:00',
-      hora_inicio_almuerzo: '',
-      hora_fin_almuerzo: '',
-      salas: [{ nombre_sala: '', capacidad: 1 }],
-    },
+    defaultValues: workspace
+      ? { ...workspace.configuration }
+      : {
+          fecha_inicio_evento_lunes: '',
+          fecha_fin_evento_viernes: '',
+          duracion_ponencia_minutos: 45,
+          hora_inicio_jornada: '08:00',
+          hora_fin_jornada: '18:00',
+          hora_inicio_almuerzo: '',
+          hora_fin_almuerzo: '',
+          salas: [{ nombre_sala: '', capacidad: 1 }],
+        },
   });
 
   const { fields, append, remove } = useFieldArray({ control, name: 'salas' });
@@ -69,18 +107,22 @@ export const ScheduleConfigWizard = () => {
     if (generationInProgress.current) return;
     generationInProgress.current = true;
     setIsGenerating(true);
-    dispatchResult({ type: 'request-started' });
+    setRequestError(null);
     try {
       const request = buildScheduleGenerateRequest(configuration, configId);
       const generatedSchedule = await generateSchedule(request);
-      dispatchResult({ type: 'request-succeeded', schedule: generatedSchedule });
+      const generatedSessions = flattenScheduleSessions(generatedSchedule);
+      persistWorkspace({
+        source: 'generated',
+        schedule: generatedSchedule,
+        configuration,
+        sessions: generatedSessions,
+        published: generatedSessions.some((item) => item.agenda_publicada),
+      });
       setIsConfirmingRegeneration(false);
       setPendingConfiguration(null);
     } catch (error: unknown) {
-      dispatchResult({
-        type: 'request-failed',
-        message: getScheduleApiErrorMessage(error),
-      });
+      setRequestError(getScheduleApiErrorMessage(error));
     } finally {
       generationInProgress.current = false;
       setIsGenerating(false);
@@ -88,7 +130,7 @@ export const ScheduleConfigWizard = () => {
   };
 
   const onValidSubmit = async (configuration: ScheduleConfigValues) => {
-    if (schedule) {
+    if (workspace?.source === 'generated') {
       setPendingConfiguration(configuration);
       setIsConfirmingRegeneration(true);
       return;
@@ -97,8 +139,8 @@ export const ScheduleConfigWizard = () => {
   };
 
   const confirmRegeneration = async () => {
-    if (!pendingConfiguration || !schedule) return;
-    await runGeneration(pendingConfiguration, schedule.config_id);
+    if (!pendingConfiguration || workspace?.source !== 'generated') return;
+    await runGeneration(pendingConfiguration, workspace.schedule.config_id);
   };
 
   const submitForm = (event: FormEvent<HTMLFormElement>) => {
@@ -107,18 +149,72 @@ export const ScheduleConfigWizard = () => {
   };
 
   const isBusy = isSubmitting || isGenerating;
+  const hasScheduleSessions = Boolean(workspace?.sessions.length);
+
+  const loadDemo = () => {
+    const demoWorkspace = createDemoWorkspace();
+    persistWorkspace(demoWorkspace);
+    reset(demoWorkspace.configuration);
+    setRequestError(null);
+  };
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6">
       <header>
         <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">
-          Comité científico
+          CONFERENCIA SYMPOSIA 2026 · AGENDA
         </p>
-        <h1 className="mt-1 text-2xl font-bold text-slate-900">Configuración de agenda</h1>
+        <h1 className="mt-1 text-2xl font-bold text-slate-900">
+          {role === 'AUTOR' ? 'Agenda del Evento' : 'Configuración de agenda'}
+        </h1>
         <p className="mt-2 max-w-3xl text-sm text-slate-600">
-          Configura las fechas, jornadas y salas. Al enviar, el servidor genera y guarda la agenda.
+          Configura las fechas, jornadas y salas o explora el tablero de demostración.
         </p>
       </header>
+
+      {storageError && (
+        <p
+          data-testid="hu17-storage-error-alert"
+          role="alert"
+          className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"
+        >
+          {storageError}
+        </p>
+      )}
+
+      {!hasScheduleSessions && (
+        <div
+          data-testid="hu17-demo-empty-state"
+          className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-violet-200 bg-violet-50 p-4 sm:flex-row sm:items-center"
+        >
+          <div>
+            <h2 className="font-semibold text-violet-950">¿Quieres probar el tablero?</h2>
+            <p className="mt-1 text-sm text-violet-800">
+              Carga una agenda demo de lunes a viernes con tres salas y escenarios de colisión.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={loadDemo}
+            data-testid="hu17-load-demo-btn"
+            className="shrink-0 rounded-xl bg-violet-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-800"
+          >
+            Cargar agenda demo
+          </button>
+        </div>
+      )}
+
+      {!canGenerate && (
+        <p
+          data-testid="hu17-generation-permission-alert"
+          role="status"
+          className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          {role === 'ADMIN'
+            ? 'La API actual solo permite generar agendas al rol COMITE. Si ya hay una agenda abierta en esta sesión, puedes revisar y editar su vista previa.'
+            : 'Puedes consultar en modo de solo lectura una agenda generada en esta sesión. El backend todavía no ofrece un endpoint para cargar una agenda al abrir la página.'}
+        </p>
+      )}
 
       <form
         noValidate
@@ -126,6 +222,10 @@ export const ScheduleConfigWizard = () => {
         aria-busy={isBusy}
         className="space-y-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
       >
+        <fieldset
+          disabled={!canGenerate || isBusy}
+          className="min-w-0 space-y-6 disabled:opacity-70"
+        >
         <section aria-labelledby="schedule-dates-title" className="space-y-4">
           <div>
             <h2 id="schedule-dates-title" className="text-base font-semibold text-slate-900">
@@ -329,13 +429,14 @@ export const ScheduleConfigWizard = () => {
           </p>
           <button
             type="submit"
-            disabled={isBusy}
+            disabled={isBusy || !canGenerate}
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isBusy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
             {isBusy ? 'Generando agenda…' : schedule ? 'Generar agenda nuevamente' : 'Generar agenda'}
           </button>
         </div>
+        </fieldset>
       </form>
 
       {isConfirmingRegeneration && (
@@ -388,7 +489,15 @@ export const ScheduleConfigWizard = () => {
         </p>
       )}
 
-      {schedule && <SchedulePreview schedule={schedule} />}
+      {schedule && workspace && (
+        <SchedulePreview
+          schedule={schedule}
+          isDemo={workspace.source === 'demo'}
+          workspace={workspace}
+          onWorkspaceChange={persistWorkspace}
+          onResetDemo={loadDemo}
+        />
+      )}
     </div>
   );
 };
