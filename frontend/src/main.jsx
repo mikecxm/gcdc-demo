@@ -13,8 +13,8 @@ createRoot(document.getElementById('root')).render(
         <Routes>
           <Route path="/" element={<App />} />
           <Route path="/login" element={<LoginView />} />
-          <Route path="/admin" element={<Navigate to="/#usuarios" replace />} />
-          <Route path="/comite" element={<Navigate to="/#usuarios" replace />} />
+          <Route path="/admin" element={<Navigate to="/#dashboard" replace />} />
+          <Route path="/comite" element={<Navigate to="/#dashboard" replace />} />
           <Route path="/autor" element={<Navigate to="/#articulos" replace />} />
           <Route path="/usuarios" element={<Navigate to="/#usuarios" replace />} />
           <Route path="/catalogo" element={<Navigate to="/#articulos" replace />} />
