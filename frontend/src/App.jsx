@@ -20,6 +20,11 @@ import { useAuth } from './context/SessionContext';
 import { SymposiaLogo } from './components/brand/SymposiaLogo';
 import { AuthBrandPanel } from './components/auth/AuthBrandPanel';
 
+const AuthorDashboardView = lazy(() =>
+  import('./views/AuthorDashboardView').then((module) => ({
+    default: module.default,
+  }))
+);
 const AdminCommitteeDashboardView = lazy(() =>
   import('./views/AdminCommitteeDashboardView').then(({ AdminCommitteeDashboardView }) => ({
     default: AdminCommitteeDashboardView,
@@ -72,7 +77,8 @@ function App() {
       hash === '#version-corregida' ||
       hash === '#aval-presentacion' ||
       hash === '#agenda' ||
-      hash === '#dashboard'
+      hash === '#dashboard' ||
+      hash === '#author-dashboard'
     ) {
       return 'workspace';
     }
@@ -85,8 +91,11 @@ function App() {
     if (hash === '#usuarios' || path.includes('/usuarios') || path.includes('/users')) {
       return 'usuarios';
     }
+    if (hash === '#author-dashboard') {
+      return role === 'AUTOR' ? 'author-dashboard' : 'articulos';
+    }
     if (hash === '#dashboard') {
-      return canAccessAnalyticsDashboard ? 'dashboard' : 'articulos';
+      return canAccessAnalyticsDashboard ? 'dashboard' : role === 'AUTOR' ? 'author-dashboard' : 'articulos';
     }
     if (hash === '#jurados') {
       return 'jurados';
@@ -109,7 +118,7 @@ function App() {
     if (hash === '#agenda') {
       return role === 'COMITE' ? 'agenda' : 'articulos';
     }
-    return canAccessAnalyticsDashboard ? 'dashboard' : 'articulos';
+    return canAccessAnalyticsDashboard ? 'dashboard' : role === 'AUTOR' ? 'author-dashboard' : 'articulos';
   });
 
   const [isSubmissionOpen, setIsSubmissionOpen] = useState(false);
@@ -121,7 +130,11 @@ function App() {
   useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash.toLowerCase();
-      if (hash === '#dashboard') {
+      if (hash === '#author-dashboard') {
+        setCurrentView('workspace');
+        setWorkspaceTab(role === 'AUTOR' ? 'author-dashboard' : 'articulos');
+        if (role !== 'AUTOR') window.location.hash = '#articulos';
+      } else if (hash === '#dashboard') {
         setCurrentView('workspace');
         if (canAccessAnalyticsDashboard) {
           setWorkspaceTab('dashboard');
@@ -174,6 +187,7 @@ function App() {
 
   const navigateTo = (view, tab) => {
     setIsSubmissionOpen(false);
+
     setCurrentView(view);
     setIsMobileMenuOpen(false);
     if (tab) {
@@ -190,6 +204,11 @@ function App() {
 
     selectActiveRole(nextRole);
     setIsSubmissionOpen(false);
+    if (nextRole === 'AUTOR' && role !== 'AUTOR') {
+      setWorkspaceTab('author-dashboard');
+      window.location.hash = '#author-dashboard';
+      return;
+    }
     if (
       role === 'AUTOR' &&
       (nextRole === 'ADMIN' || nextRole === 'COMITE')
@@ -408,6 +427,23 @@ function App() {
                 </button>
               )}
 
+              {role === 'AUTOR' && (
+                <button
+                  type="button"
+                  onClick={() => navigateTo('workspace', 'author-dashboard')}
+                  className={`w-full flex items-center justify-start px-3 py-2 rounded-xl font-medium text-left transition-colors ${
+                    workspaceTab === 'author-dashboard'
+                      ? 'bg-indigo-50 text-indigo-700 font-semibold shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                  data-testid="hu20-nav-author-dashboard"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="text-indigo-500">D</span>
+                    <span>Mi dashboard</span>
+                  </div>
+                </button>
+              )}
               {/* Catálogo de artículos */}
               <button
                 type="button"
@@ -813,6 +849,21 @@ function App() {
 
             {/* Contenido dinámico según la pestaña activa */}
             <main className={`p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto ${workspaceTab === 'usuarios' ? 'flex flex-1 min-h-0 flex-col' : 'space-y-6'}`}>
+              {workspaceTab === 'author-dashboard' && role === 'AUTOR' && (
+                <Suspense
+                  fallback={
+                    <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500" role="status">
+                      Loading author dashboard...
+                    </div>
+                  }
+                >
+                  <AuthorDashboardView
+                    onStartSubmission={() => setIsSubmissionOpen(true)}
+                    onNavigateToCorrection={() => navigateTo('workspace', 'version-corregida')}
+                    onNavigateToFinal={() => navigateTo('workspace', 'entrega-final')}
+                  />
+                </Suspense>
+              )}
               {workspaceTab === 'dashboard' && canAccessAnalyticsDashboard && (
                 <Suspense
                   fallback={
