@@ -17,3 +17,22 @@ class IsScientificCommittee(BasePermission):
             and request.user.is_authenticated
             and request.user.has_role(RoleName.COMITE)
         )
+
+
+class IsCommitteeOrAdmin(BasePermission):
+    """
+    HU-17 (GCDC-181): Permite el acceso únicamente a usuarios autenticados
+    con rol COMITE o ADMIN.
+    """
+
+    message = "No tienes permiso para modificar o publicar la agenda. Se requiere rol COMITE o ADMIN."
+
+    def has_permission(self, request, view):
+        return bool(
+            request.user
+            and request.user.is_authenticated
+            and (
+                request.user.has_role(RoleName.COMITE)
+                or request.user.has_role(RoleName.ADMIN)
+            )
+        )
