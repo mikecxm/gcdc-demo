@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     'apps.conferences',
     'apps.articles',
     'apps.schedule',
+    'apps.analytics',
 ]
 
 AUTH_USER_MODEL = 'users.CustomUser'
