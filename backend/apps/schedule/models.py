@@ -93,7 +93,15 @@ class AgendaSesion(models.Model):
             models.Index(
                 fields=["dia_semana", "hora_inicio"],
                 name="idx_agenda_dia_hora_inicio",
-            )
+            ),
+            models.Index(
+                fields=["agenda_publicada", "dia_semana", "hora_inicio"],
+                name="idx_agenda_pub_dia_hora",
+            ),
+            models.Index(
+                fields=["agenda_publicada", "sala", "dia_semana"],
+                name="idx_agenda_pub_sala_dia",
+            ),
         ]
 
     def __str__(self):
