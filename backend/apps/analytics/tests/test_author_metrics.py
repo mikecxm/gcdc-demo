@@ -136,3 +136,28 @@ class AuthorMetricsTests(APITestCase):
         self.assertEqual(res2.status_code, status.HTTP_200_OK)
         self.assertEqual(res2.data["total_articles"], 1)
         self.assertEqual(res2.data["articles"][0]["article_id"], self.art2.id)
+
+    def test_articles_without_evaluations_avoid_zero_division(self):
+        """Ponencias sin evaluaciones no producen división por cero y retornan 0.0 / None."""
+        self.client.force_authenticate(user=self.author2)
+        response = self.client.get(self.dashboard_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["total_articles"], 1)
+        self.assertEqual(
+            response.data["radar_averages"],
+            {"originality": 0.0, "technical_quality": 0.0, "relevance": 0.0},
+        )
+        article_item = response.data["articles"][0]
+        self.assertEqual(article_item["evaluations_count"], 0)
+        self.assertIsNone(article_item["criteria_averages"])
+
+    def test_internal_comments_are_excluded_from_response(self):
+        """Ningún comentario interno de jurado ni clave 'comments' se expone en el payload."""
+        self.client.force_authenticate(user=self.author1)
+        response = self.client.get(self.dashboard_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        for article_item in response.data["articles"]:
+            self.assertNotIn("comments", article_item)
+        self.assertNotIn("Comentario confidencial", str(response.data))
