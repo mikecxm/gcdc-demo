@@ -9,6 +9,7 @@ import { PublicationAvalView } from './components/articles/PublicationAvalView';
 import { PresentationAvalView } from './components/reviews/PresentationAvalView';
 import { ReviewerAssignmentsView } from './components/reviews/ReviewerAssignmentsView';
 import { ScheduleConfigWizard } from './components/schedule/ScheduleConfigWizard';
+import { PublicScheduleCalendar } from './components/schedule/PublicScheduleCalendar';
 import { useState, useEffect } from 'react';
 import { UserListView } from './components/users/UserListView';
 import { loadConfiguredUsers } from './services/usersApi';
@@ -52,6 +53,7 @@ function App() {
   const [currentView, setCurrentView] = useState(() => {
     const hash = window.location.hash.toLowerCase();
     const path = window.location.pathname.toLowerCase();
+    if (hash === '#agenda-publica') return 'publicSchedule';
     if (hash === '#registro' || hash === '#public') return 'public';
     if (hash === '#articulos' || path.includes('/articles') || path.includes('/catalogo')) {
       return 'workspace';
@@ -143,6 +145,9 @@ function App() {
       } else if (hash === '#registro' || hash === '#public') {
         setCurrentView('public');
         return;
+      } else if (hash === '#agenda-publica') {
+        setCurrentView('publicSchedule');
+        return;
       }
       if ((hash === '#entrega-final' || hash === '#version-corregida') && role !== 'AUTOR') {
         window.location.hash = '#articulos';
@@ -160,6 +165,8 @@ function App() {
     if (tab) {
       setWorkspaceTab(tab);
       window.location.hash = `#${tab}`;
+    } else if (view === 'publicSchedule') {
+      window.location.hash = '#agenda-publica';
     } else if (view === 'public') {
       window.location.hash = '#registro';
     }
@@ -248,6 +255,13 @@ function App() {
               <div className="flex items-center gap-3">
                 <button
                   type="button"
+                  onClick={() => navigateTo('publicSchedule')}
+                  className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 transition-colors"
+                >
+                  Agenda pública
+                </button>
+                <button
+                  type="button"
                   onClick={() =>
                     session?.activeRole
                       ? navigateTo('workspace', 'articulos')
@@ -284,6 +298,22 @@ function App() {
               © 2026 Symposia. Todos los derechos reservados.
             </footer>
           </div>
+        </div>
+      )}
+
+      {currentView === 'publicSchedule' && (
+        <div className="min-h-screen bg-slate-50">
+          <header className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+            <SymposiaLogo size="sm" />
+            <button
+              type="button"
+              onClick={() => navigateTo('public')}
+              className="rounded-lg px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+            >
+              Volver al portal
+            </button>
+          </header>
+          <PublicScheduleCalendar />
         </div>
       )}
 

@@ -1,0 +1,123 @@
+HU-18 — Agenda pública: rendimiento y diseño responsive
+Fecha de ejecución: 21/12/2026
+Rama: feature/hu-18-qa-public-schedule-performance
+
+RESUMEN DE RESULTADOS
+
+- E2E responsive con Playwright/Chromium: 1 aprobada, 0 fallidas.
+- Carga Locust: 50 usuarios concurrentes durante 2 minutos; 3.768
+  solicitudes, 0 errores (0 %), promedio 109,26 ms, p95 330 ms y máximo
+  2.632,49 ms. El p95 cumple el objetivo de menos de 400 ms.
+- Lighthouse sobre el build de producción: Rendimiento 96, Accesibilidad 100
+  y Buenas Prácticas 96; los tres alcanzan el objetivo mínimo de 85.
+- Diseño responsive: navegación y contenido comprobados a 360, 768 y
+  1.440 px, sin desbordamiento horizontal.
+- Pruebas frontend de agenda: 5 aprobadas.
+- Build de producción: aprobado. Vite mantiene un aviso de chunk mayor a
+  500 kB (788,82 kB sin gzip; 221,10 kB con gzip).
+- Lint: exit code 0; presenta advertencias existentes en otros componentes.
+- La prueba E2E reportó 6 advertencias RemovedInDjango2028Warning asociadas
+  a los ajustes EMAIL_*; no corresponden a HU-18.
+
+METODOLOGÍA Y TECNOLOGÍAS
+
+1. E2E funcional y responsive
+
+Se usaron Playwright y Chromium contra la aplicación real: Vite sirve el
+frontend y Django live_server atiende la API. Sin mocks de red, se navegó del
+portal a la agenda pública, se seleccionaron los tres días y se verificó la
+tarjeta de cada sesión, la ausencia de desbordamiento horizontal y el regreso
+al portal. Viewports: 360 x 800, 768 x 1.024 y 1.440 x 1.000. También se
+comprobó que no hubiera errores JavaScript en el navegador. Se eligió esta
+prueba E2E para verificar el flujo de usuario y el diseño real en Chromium, no
+solo las respuestas aisladas de la API.
+
+2. Carga de API
+
+Locust 2.47.0 simuló 50 usuarios, con rampa de 50 usuarios por segundo y
+duración de 120 segundos. Cada usuario consultó la agenda pública completa,
+igual que hace la interfaz al cargarla; la navegación entre días y salas es
+local en el cliente, por lo que no se sustituyó el flujo por filtros API
+sintéticos. El workload valida HTTP 200, estado publicado y que la respuesta
+incluya el total de sesiones. Se eligió Locust para medir concurrencia,
+errores y percentiles de latencia en una ventana de tiempo controlada.
+
+Se creó un dataset sintético de 100 sesiones publicadas (5 días, 5 salas y
+4 sesiones por sala/día) en una base SQLite dedicada a HU-18. Esta separación
+evita modificar la base local de desarrollo y hace repetible la prueba.
+
+3. Lighthouse
+
+Lighthouse CLI 12.8.2 auditó la URL #agenda-publica servida desde el preview
+del build optimizado de Vite, no desde el servidor de desarrollo. Se midieron
+las categorías Rendimiento, Accesibilidad y Buenas Prácticas. LCP: 2,5 s;
+CLS: 0. Lighthouse se usó para obtener puntuaciones repetibles de calidad y
+rendimiento del frontend contra los umbrales solicitados. El perfil fue mobile
+con throttling simulado.
+
+RESULTADOS DETALLADOS
+
+| Prueba | Criterio | Resultado | Estado |
+| --- | --- | --- | --- |
+| HU18-01 | Navegación a agenda pública y regreso al portal | Flujo E2E real aprobado, sin errores JavaScript. | APROBADA |
+| HU18-02 | Vista responsive a 360 px | Día seleccionable y contenido visible sin scroll horizontal. | APROBADA |
+| HU18-03 | Vista responsive a 768 px | Día seleccionable y contenido visible sin scroll horizontal. | APROBADA |
+| HU18-04 | Vista responsive a 1.440 px | Día seleccionable y contenido visible sin scroll horizontal. | APROBADA |
+| HU18-05 | 50 usuarios concurrentes por 2 minutos | 3.768 solicitudes, 0 % errores, p95 330 ms (<400 ms). | APROBADA |
+| HU18-06 | Lighthouse Rendimiento | 96 (mínimo 85). | APROBADA |
+| HU18-07 | Lighthouse Accesibilidad | 100 (mínimo 85). | APROBADA |
+| HU18-08 | Lighthouse Buenas Prácticas | 96 (mínimo 85). | APROBADA |
+
+ALCANCE Y VENTAJAS
+
+- Se montó PublicScheduleCalendar en la aplicación y se añadió acceso desde el
+  portal mediante #agenda-publica.
+- La navegación E2E recorre el flujo de usuario con respuestas reales del
+  backend; las capturas registran las tres resoluciones.
+- El workload de carga reproduce la lectura completa de agenda que realiza la
+  interfaz y valida el contenido, no solo el estado HTTP.
+- El fixture de carga es sintético, aislado y reproducible; no altera la base
+  de desarrollo.
+- El Lighthouse se ejecutó sobre el build de producción para medir los assets
+  optimizados. El informe de desarrollo no se usa como resultado de aceptación.
+
+LIMITACIONES
+
+- Las mediciones se realizaron localmente en Windows, con Django runserver y
+  SQLite dedicado, no contra infraestructura desplegada ni PostgreSQL. Los
+  resultados no certifican latencia de red ni comportamiento de producción.
+- Aunque el p95 cumple el umbral, la latencia máxima fue 2,63 s; se conserva
+  este dato para hacer visible la cola de latencia.
+- El build conserva la advertencia de Vite por tamaño del chunk principal.
+- No se modificó ni se usó la base de datos de desarrollo.
+
+PRUEBAS Y EVIDENCIA
+
+Prueba E2E:
+  backend/tests_e2e/test_hu18_public_schedule_responsive.py
+
+Escenario de carga:
+  backend/qa/load_test_agenda.py
+  backend/qa/seed_agenda_load_test.py
+  backend/config/settings_loadtest.py
+
+Comandos ejecutados desde backend:
+  .venv\Scripts\python.exe -m pytest -q tests_e2e\test_hu18_public_schedule_responsive.py --ds=config.settings_qa --basetemp=qa-results\hu18\pytest-responsive-final --html=qa-results\hu18\responsive-report-final.html --self-contained-html
+  .venv\Scripts\python.exe -m qa.seed_agenda_load_test
+  .venv\Scripts\locust.exe -f qa\load_test_agenda.py --headless -u 50 -r 50 --run-time 2m --host=http://127.0.0.1:8000 --only-summary --html=qa-results\hu18\locust-report-final.html
+
+Comandos frontend:
+  npm run test:schedule
+  npm run lint
+  npm run build
+  npx --yes lighthouse@12.8.2 http://127.0.0.1:4173/#agenda-publica --chrome-path=C:\Users\Erick\AppData\Local\ms-playwright\chromium-1255\chrome-win64\chrome.exe --only-categories=performance,accessibility,best-practices --output=html,json --output-path=..\backend\qa-results\hu18\lighthouse-production --quiet
+
+Evidencia generada bajo backend/qa-results/hu18/:
+  responsive-report-final.html
+  public-schedule-mobile.png
+  public-schedule-tablet.png
+  public-schedule-desktop.png
+  load-test-summary-final.json
+  locust-report-final.html
+  lighthouse-production.report.html
+  lighthouse-production.report.json
