@@ -5,10 +5,13 @@ from .views import (
     LoginView,
     PasswordResetRequestView,
     PasswordResetConfirmView,
+    OAuthExchangeView,
 )
 
 urlpatterns = [
     path("login/", LoginView.as_view(), name="auth-login"),
+    path("oauth/exchange/", OAuthExchangeView.as_view(), name="oauth-exchange"),
+    path("google/", OAuthExchangeView.as_view(), name="google-oauth-exchange"),
     path("refresh/", TokenRefreshView.as_view(), name="auth-refresh"),
     path(
         "password-reset/request/",
