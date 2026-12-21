@@ -10,7 +10,7 @@ import { PresentationAvalView } from './components/reviews/PresentationAvalView'
 import { ReviewerAssignmentsView } from './components/reviews/ReviewerAssignmentsView';
 import { ScheduleConfigWizard } from './components/schedule/ScheduleConfigWizard';
 import { PublicScheduleCalendar } from './components/schedule/PublicScheduleCalendar';
-import { useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import { UserListView } from './components/users/UserListView';
 import { loadConfiguredUsers } from './services/usersApi';
 import { UserCreationForm } from './components/users/UserCreationForm';
@@ -20,6 +20,17 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from './context/SessionContext';
 import { SymposiaLogo } from './components/brand/SymposiaLogo';
 import { AuthBrandPanel } from './components/auth/AuthBrandPanel';
+
+const AuthorDashboardView = lazy(() =>
+  import('./views/AuthorDashboardView').then((module) => ({
+    default: module.default,
+  }))
+);
+const AdminCommitteeDashboardView = lazy(() =>
+  import('./views/AdminCommitteeDashboardView').then(({ AdminCommitteeDashboardView }) => ({
+    default: AdminCommitteeDashboardView,
+  }))
+);
 
 function App() {
   const { session, logout, startSession, selectActiveRole } = useAuth();
@@ -46,6 +57,7 @@ function App() {
   const navigate = useNavigate();
   const user = session ? { full_name: session.fullName } : null;
   const role = session?.activeRole;
+  const canAccessAnalyticsDashboard = role === 'ADMIN' || role === 'COMITE';
   const canManageUsers = session?.roles.some((userRole) => userRole === 'ADMIN' || userRole === 'COMITE');
   const canAccessPublicationAval = role === 'COMITE';
 
@@ -66,7 +78,9 @@ function App() {
       hash === '#aval-publicacion' ||
       hash === '#version-corregida' ||
       hash === '#aval-presentacion' ||
-      hash === '#agenda'
+      hash === '#agenda' ||
+      hash === '#dashboard' ||
+      hash === '#author-dashboard'
     ) {
       return 'workspace';
     }
@@ -78,6 +92,12 @@ function App() {
     const path = window.location.pathname.toLowerCase();
     if (hash === '#usuarios' || path.includes('/usuarios') || path.includes('/users')) {
       return 'usuarios';
+    }
+    if (hash === '#author-dashboard') {
+      return role === 'AUTOR' ? 'author-dashboard' : 'articulos';
+    }
+    if (hash === '#dashboard') {
+      return canAccessAnalyticsDashboard ? 'dashboard' : role === 'AUTOR' ? 'author-dashboard' : 'articulos';
     }
     if (hash === '#jurados') {
       return 'jurados';
@@ -100,7 +120,7 @@ function App() {
     if (hash === '#agenda') {
       return role === 'COMITE' ? 'agenda' : 'articulos';
     }
-    return 'articulos'; // Pestaña de artículos por defecto
+    return canAccessAnalyticsDashboard ? 'dashboard' : role === 'AUTOR' ? 'author-dashboard' : 'articulos';
   });
 
   const [isSubmissionOpen, setIsSubmissionOpen] = useState(false);
@@ -112,7 +132,19 @@ function App() {
   useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash.toLowerCase();
-      if (hash === '#articulos' || hash === '#catalogo') {
+      if (hash === '#author-dashboard') {
+        setCurrentView('workspace');
+        setWorkspaceTab(role === 'AUTOR' ? 'author-dashboard' : 'articulos');
+        if (role !== 'AUTOR') window.location.hash = '#articulos';
+      } else if (hash === '#dashboard') {
+        setCurrentView('workspace');
+        if (canAccessAnalyticsDashboard) {
+          setWorkspaceTab('dashboard');
+        } else {
+          setWorkspaceTab('articulos');
+          window.location.hash = '#articulos';
+        }
+      } else if (hash === '#articulos' || hash === '#catalogo') {
         setCurrentView('workspace');
         setWorkspaceTab('articulos');
       } else if (hash === '#usuarios') {
@@ -156,10 +188,11 @@ function App() {
 
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
-  }, [canAccessPublicationAval, canAccessReviewerAssignment, role]);
+  }, [canAccessAnalyticsDashboard, canAccessPublicationAval, canAccessReviewerAssignment, role]);
 
   const navigateTo = (view, tab) => {
     setIsSubmissionOpen(false);
+
     setCurrentView(view);
     setIsMobileMenuOpen(false);
     if (tab) {
@@ -178,7 +211,21 @@ function App() {
 
     selectActiveRole(nextRole);
     setIsSubmissionOpen(false);
+    if (nextRole === 'AUTOR' && role !== 'AUTOR') {
+      setWorkspaceTab('author-dashboard');
+      window.location.hash = '#author-dashboard';
+      return;
+    }
     if (
+      role === 'AUTOR' &&
+      (nextRole === 'ADMIN' || nextRole === 'COMITE')
+    ) {
+      setWorkspaceTab('dashboard');
+      window.location.hash = '#dashboard';
+      return;
+    }
+    if (
+      (workspaceTab === 'dashboard' && nextRole !== 'ADMIN' && nextRole !== 'COMITE') ||
       (workspaceTab === 'evaluaciones' && nextRole !== 'COMITE') ||
       (workspaceTab === 'aval-presentacion' && nextRole !== 'COMITE') ||
       (workspaceTab === 'jurados' && nextRole === 'AUTOR') ||
@@ -378,6 +425,55 @@ function App() {
                 Espacio de Trabajo
               </span>
 
+              {canAccessAnalyticsDashboard && (
+                <button
+                  type="button"
+                  onClick={() => navigateTo('workspace', 'dashboard')}
+                  className={`w-full flex items-center justify-start px-3 py-2 rounded-xl font-medium text-left transition-colors ${
+                    workspaceTab === 'dashboard'
+                      ? 'bg-indigo-50 text-indigo-700 font-semibold shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                  data-testid="hu19-nav-dashboard"
+                >
+                  <div className="flex items-center gap-3">
+                    <svg
+                      className={`w-4 h-4 ${
+                        workspaceTab === 'dashboard' ? 'text-indigo-600' : 'text-slate-400'
+                      }`}
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="2"
+                        d="M3 3v18h18M7 14l4-4 4 4 6-7"
+                      />
+                    </svg>
+                    <span>Dashboard analítico</span>
+                  </div>
+                </button>
+              )}
+
+              {role === 'AUTOR' && (
+                <button
+                  type="button"
+                  onClick={() => navigateTo('workspace', 'author-dashboard')}
+                  className={`w-full flex items-center justify-start px-3 py-2 rounded-xl font-medium text-left transition-colors ${
+                    workspaceTab === 'author-dashboard'
+                      ? 'bg-indigo-50 text-indigo-700 font-semibold shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                  data-testid="hu20-nav-author-dashboard"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="text-indigo-500">D</span>
+                    <span>Mi dashboard</span>
+                  </div>
+                </button>
+              )}
               {/* Catálogo de artículos */}
               <button
                 type="button"
@@ -721,6 +817,8 @@ function App() {
                   <span className="text-slate-800 font-medium">
                     {workspaceTab === 'articulos'
                       ? 'Catálogo de Artículos'
+                      : workspaceTab === 'dashboard'
+                      ? 'Dashboard analítico'
                       : workspaceTab === 'usuarios'
                       ? 'Directorio de Usuarios'
                       : workspaceTab === 'evaluaciones'
@@ -781,6 +879,33 @@ function App() {
 
             {/* Contenido dinámico según la pestaña activa */}
             <main className={`p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto ${workspaceTab === 'usuarios' ? 'flex flex-1 min-h-0 flex-col' : 'space-y-6'}`}>
+              {workspaceTab === 'author-dashboard' && role === 'AUTOR' && (
+                <Suspense
+                  fallback={
+                    <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500" role="status">
+                      Loading author dashboard...
+                    </div>
+                  }
+                >
+                  <AuthorDashboardView
+                    onStartSubmission={() => setIsSubmissionOpen(true)}
+                    onNavigateToCorrection={() => navigateTo('workspace', 'version-corregida')}
+                    onNavigateToFinal={() => navigateTo('workspace', 'entrega-final')}
+                  />
+                </Suspense>
+              )}
+              {workspaceTab === 'dashboard' && canAccessAnalyticsDashboard && (
+                <Suspense
+                  fallback={
+                    <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500" role="status">
+                      Cargando dashboard analítico...
+                    </div>
+                  }
+                >
+                  <AdminCommitteeDashboardView />
+                </Suspense>
+              )}
+
               {workspaceTab === 'articulos' && (
                   <>
                     {role === 'AUTOR' && <div className="flex justify-end"><button type="button" onClick={() => setIsSubmissionOpen(true)} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Postular artículo</button></div>}
