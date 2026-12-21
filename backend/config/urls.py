@@ -20,4 +20,6 @@ urlpatterns = [
     path('api/reviews/', include('apps.reviews.urls')),
     path('api/v1/schedule/', include('apps.schedule.urls')),
     path('api/schedule/', include('apps.schedule.urls')),
+    path('api/v1/analytics/', include('apps.analytics.urls')),
+    path('api/analytics/', include('apps.analytics.urls')),
 ]

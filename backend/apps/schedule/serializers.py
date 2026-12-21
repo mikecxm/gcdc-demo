@@ -116,3 +116,21 @@ class AgendaSesionOutputSerializer(serializers.ModelSerializer):
             "agenda_publicada",
         ]
         read_only_fields = fields
+
+
+class SessionReassignInputSerializer(serializers.Serializer):
+    """
+    HU-17 (GCDC-181): Entrada para reubicar manualmente una sesión de agenda.
+    """
+
+    sala_id = serializers.IntegerField(min_value=1)
+    dia_semana = serializers.DateField()
+    hora_inicio = serializers.TimeField()
+    hora_fin = serializers.TimeField()
+
+    def validate(self, attrs):
+        if attrs["hora_fin"] <= attrs["hora_inicio"]:
+            raise serializers.ValidationError(
+                {"hora_fin": "La hora de fin debe ser posterior a la hora de inicio."}
+            )
+        return attrs

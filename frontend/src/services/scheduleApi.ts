@@ -5,7 +5,21 @@ import type {
   ScheduleGenerateConfiguration,
   ScheduleGenerateRequest,
   ScheduleGenerateResponse,
+  ScheduleSession,
 } from '../types/schedule';
+
+export interface ScheduleReassignRequest {
+  sala_id: number;
+  dia_semana: string;
+  hora_inicio: string;
+  hora_fin: string;
+}
+
+export interface SchedulePublishResponse {
+  published: boolean;
+  config_id: number;
+  published_sessions: number;
+}
 
 export const buildScheduleGenerateRequest = (
   configuration: ScheduleGenerateConfiguration,
@@ -22,6 +36,24 @@ export const generateSchedule = async (
   const response = await apiClient.post<ScheduleGenerateResponse>(
     '/schedule/generate/',
     payload
+  );
+  return response.data;
+};
+
+export const reassignScheduleSession = async (
+  sessionId: number,
+  payload: ScheduleReassignRequest
+): Promise<ScheduleSession> => {
+  const response = await apiClient.patch<ScheduleSession>(
+    `/schedule/sessions/${sessionId}/reassign/`,
+    payload
+  );
+  return response.data;
+};
+
+export const publishSchedule = async (): Promise<SchedulePublishResponse> => {
+  const response = await apiClient.post<SchedulePublishResponse>(
+    '/schedule/publish/'
   );
   return response.data;
 };

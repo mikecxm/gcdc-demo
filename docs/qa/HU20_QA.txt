@@ -1,0 +1,108 @@
+HU-20 — Dashboard privado de autor, métricas y seguridad
+Fecha de ejecución: 21/12/2026
+Rama: feature/hu-20-qa-author-dashboard-security
+
+RESUMEN DE RESULTADOS
+
+- E2E real con Playwright/Chromium, Vite y Django live_server: 1 aprobada,
+  0 fallidas.
+- Pruebas API de analytics: 6 aprobadas, incluidas privacidad, rol y promedios.
+- Pruebas frontend Node: 46 aprobadas, 0 fallidas.
+- Build de producción: aprobado.
+- Lint: exit code 0; quedan advertencias existentes en componentes no
+  modificados. AuthorDashboardView no reportó advertencias.
+- npm audit detectó una vulnerabilidad crítica de ejecución remota en el
+  servidor de desarrollo de Vite 8.3.4 (GHSA-p4f5-76q4-ffq7). Se actualizó el
+  mínimo de Vite a 8.4.4 y el lockfile; la auditoría final reportó 0
+  vulnerabilidades.
+- No se generaron migraciones de base de datos.
+
+METODOLOGÍA Y TECNOLOGÍAS
+
+1. E2E navegador + API real
+
+Se usaron pytest-django, Playwright y Chromium contra Vite y el Django
+live_server. El navegador consultó el dashboard real y recibió actualizaciones
+de los endpoints reales de asignación y evaluación; no se usaron mocks de red.
+Se autenticó la sesión E2E con JWT de prueba en localStorage para aislar el
+dashboard; el formulario de inicio de sesión no forma parte de este escenario.
+
+La base fue SQLite en archivo, aislada mediante config.settings_loadtest y un
+directorio basetemp exclusivo. Se eligió para que Django live_server comparta
+los datos de prueba con las solicitudes E2E y evitar los errores de conexión
+observados anteriormente con SQLite en memoria.
+
+2. Pruebas de API y privacidad
+
+pytest y DRF APITestCase verificaron acceso autenticado, aislamiento entre
+autores, denegación para usuarios que no tienen rol AUTOR, ausencia de
+comentarios internos y cálculo de promedios a partir de las evaluaciones
+asignadas al artículo. Se usaron datos sintéticos y puntuaciones conocidas
+para poder comprobar los promedios exactos.
+
+3. Pruebas frontend y dependencia
+
+Node test runner ejecutó la suite existente del frontend, además de las
+pruebas de contrato del dashboard. Vite generó el build de producción y
+oxlint ejecutó las reglas del repositorio. npm audit verificó las dependencias
+antes y después de actualizar Vite.
+
+CASOS QA
+
+| ID | Tipo | Escenario | Resultado | Estado |
+| --- | --- | --- | --- | --- |
+| HU20-01 | API | Solicitud sin autenticación | HTTP 401. | APROBADA |
+| HU20-02 | API + E2E | Aislamiento entre artículos de distintos autores | Solo se devuelve el artículo del autor autenticado; datos y evaluaciones del artículo privado no aparecen. | APROBADA |
+| HU20-03 | API | Acceso al endpoint desde un usuario COMITE | HTTP 403. | APROBADA |
+| HU20-04 | API + E2E | Promedios de los tres jurados asignados | Originalidad, calidad técnica y pertinencia: 4,00/5 cada una, visibles también en la UI. | APROBADA |
+| HU20-05 | E2E | POSTULADO → EN_REVISION → ACEPTADO | La asignación y los tres votos reales actualizan el estado visible del dashboard. Un jurado no asignado recibe HTTP 403. | APROBADA |
+| HU20-06 | E2E | Alerta en el límite de 7 días | La alerta aparece exactamente a 7 días y la opción de subir corrección está habilitada mientras el plazo sigue vigente. | APROBADA |
+| HU20-07 | E2E | Sondeo mientras la pestaña está oculta | No se consulta el dashboard durante un intervalo de 15,5 s oculto; al volver a visible se actualiza sin esperar el siguiente intervalo. | APROBADA |
+| HU20-08 | E2E + API | Vencimiento del plazo de corrección | El botón desaparece tras actualizarse el dashboard; el endpoint de carga rechaza el PDF con HTTP 400 y mensaje de plazo vencido. | APROBADA |
+
+VENTAJAS Y RESULTADOS FUNCIONALES
+
+- El contrato de /analytics/author-dashboard/ ahora satisface la forma
+  validada por el frontend, incluyendo cronología, fechas, promedios y permisos.
+- El endpoint queda limitado a usuarios con rol AUTOR y conserva el aislamiento
+  por autor responsable o coautor.
+- Los comentarios internos de jurados no se incluyen en el dashboard.
+- Las acciones de carga requieren estado y plazo vigentes en el backend; la UI
+  refleja esos permisos, pero no sustituye la validación del servidor.
+- Las alertas respetan la ventana confirmada de 7 días y el dashboard se
+  actualiza cada 15 segundos solamente cuando la pestaña está visible.
+- El cálculo de evaluaciones usa las asignaciones del mismo artículo y evita
+  exponer datos de evaluaciones de otros artículos.
+
+LIMITACIONES Y OBSERVACIONES
+
+- La ejecución fue local con SQLite en archivo, no PostgreSQL ni infraestructura
+  desplegada; no certifica comportamiento de producción ni bloqueos
+  concurrentes específicos de PostgreSQL.
+- El escenario E2E verifica la sesión JWT del autor, pero no recorre el
+  formulario de login.
+- Django mostró advertencias preexistentes por ajustes EMAIL_* deprecados y por
+  no existir el directorio staticfiles en el entorno de pruebas.
+- El build conserva la advertencia de Vite por tamaño de los chunks mayores a
+  500 kB; no impidió el build ni las pruebas.
+- La ejecución paralela de los tests Node mostró avisos de Vite HMR por el
+  puerto 24678 ocupado; los 46 tests terminaron aprobados.
+
+PRUEBAS Y EVIDENCIA
+
+Pruebas:
+  backend/apps/analytics/tests/test_author_metrics.py
+  backend/apps/analytics/tests/test_author_dashboard_security.py
+  backend/tests_e2e/test_hu20_author_dashboard_security.py
+
+Comandos ejecutados:
+  backend\.venv\Scripts\python.exe -m pytest backend\apps\analytics\tests\test_author_metrics.py backend\apps\analytics\tests\test_author_dashboard_security.py -q
+  backend\.venv\Scripts\python.exe -m pytest --ds=config.settings_loadtest --basetemp=backend\.pytest-tmp-hu20 backend\tests_e2e\test_hu20_author_dashboard_security.py -q
+  node --test tests\*.test.mjs
+  npm run lint
+  npm run build
+  npm audit
+
+Capturas generadas en backend/qa-results/hu20/:
+  hu20-author-dashboard-accepted.png
+  hu20-author-dashboard-expired-deadline.png

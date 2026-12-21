@@ -1,3 +1,4 @@
+from django.db import transaction
 from rest_framework import generics, status
 from rest_framework.exceptions import AuthenticationFailed, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -7,7 +8,7 @@ from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from .filters import UserFilter
-from .models import CustomUser, RoleName
+from .models import CustomUser, Role, RoleName, UserRole
 from .pagination import UserPagination
 from .permissions import IsAdminOrCommittee, IsOwnerOrAdminOrCommittee
 from .serializers import (
@@ -31,6 +32,131 @@ from .services.password_recovery import (
     reset_user_password,
     validate_new_password,
 )
+from .services.oauth import (
+    OAuthExchangeError,
+    OAuthProviderUnavailable,
+    exchange_authorization_code,
+    verify_google_access_token,
+    verify_google_id_token,
+)
+
+
+class OAuthExchangeView(APIView):
+    """Intercambia un token OAuth de Google y crea un usuario local si no existe."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        provider = str(request.data.get("provider", "google")).strip().lower()
+        if provider not in {"google", ""}:
+            return Response(
+                {"detail": "Proveedor OAuth no soportado."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        access_token = str(request.data.get("access_token", "")).strip()
+        id_token = str(request.data.get("id_token", "")).strip()
+        code = str(request.data.get("code", "")).strip()
+        redirect_uri = str(
+            request.data.get("redirect_uri", "")
+        ).strip() or None
+
+        if not any((access_token, id_token, code)):
+            return Response(
+                {"detail": "Debes enviar access_token, id_token o code."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            if code:
+                exchanged = exchange_authorization_code(code, redirect_uri)
+                access_token = exchanged["access_token"]
+            profile = (
+                verify_google_id_token(id_token)
+                if id_token
+                else verify_google_access_token(access_token)
+            )
+        except OAuthProviderUnavailable as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except OAuthExchangeError as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+        except (ValueError, TypeError, KeyError):
+            return Response(
+                {"detail": "La respuesta del proveedor OAuth no es válida."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        email = str(profile.get("email", "")).strip().lower()
+        if not email:
+            return Response(
+                {"detail": "El perfil OAuth no incluye un correo electrónico."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            validate_email(email)
+        except DjangoValidationError:
+            return Response(
+                {"detail": "El correo electrónico OAuth no es válido."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        full_name = str(
+            profile.get("name")
+            or profile.get("given_name")
+            or email.split("@", 1)[0]
+        ).strip()
+        if not full_name:
+            full_name = email.split("@", 1)[0]
+        if "<" in full_name or ">" in full_name:
+            return Response(
+                {"detail": "El nombre completo OAuth no es válido."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        full_name = full_name[:255]
+
+        with transaction.atomic():
+            user, created = CustomUser.all_objects.select_for_update().get_or_create(
+                email__iexact=email,
+                defaults={
+                    "email": email,
+                    "full_name": full_name,
+                    "affiliation": "",
+                    "is_active": True,
+                },
+            )
+            if created:
+                user.set_unusable_password()
+                user.save()
+                role, _ = Role.objects.get_or_create(name=RoleName.AUTOR)
+                UserRole.objects.create(user=user, role=role)
+
+        if not user.is_active or user.deleted_at:
+            return Response(
+                {"detail": "Esta cuenta no está disponible."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        refresh = CustomTokenObtainPairSerializer.get_token(user)
+        roles = list(user.roles.values_list("name", flat=True))
+        return Response(
+            {
+                "access": str(refresh.access_token),
+                "refresh": str(refresh),
+                "roles": roles,
+                "active_role": roles[0] if len(roles) == 1 else None,
+                "full_name": user.full_name,
+                "created": created,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class UserListView(generics.ListAPIView):

@@ -1,0 +1,97 @@
+HU-15 — Entrega final, copyright y aval de publicación
+Revalidación ejecutada: 21/12/2026
+Rama de revalidación: feature/hu-20-qa-author-dashboard-security
+
+NOTA DE ALCANCE
+
+No se encontró un informe histórico HU-15 en docs ni evidencia guardada en
+backend/qa-results/hu15/. Para completar el conjunto documental desde HU-13,
+se ejecutó una revalidación de los tests existentes. Estos resultados describen
+esa ejecución actual, no una ejecución histórica de HU-15.
+
+RESUMEN DE RESULTADOS
+
+- Pruebas API de aval de publicación: 4 aprobadas, 0 fallidas.
+- Prueba de integración de carga, descarga y permisos de PDF: 1 aprobada,
+  0 fallidas.
+- E2E Selenium/Chrome con frontend Vite y Django live_server: 1 aprobada,
+  0 fallidas.
+- Total de esta revalidación: 6 aprobadas, 0 fallidas, en 10,41 s.
+- Base de pruebas: SQLite en archivo, aislada por pytest-django mediante
+  config.settings_loadtest. No se usó PostgreSQL ni almacenamiento Supabase
+  real.
+
+METODOLOGÍA Y TECNOLOGÍAS
+
+1. Pruebas API
+
+Se usaron pytest-django y DRF APITestCase para comprobar el aval de publicación
+del comité, el rechazo y aprobación posterior, estados inválidos o documentos
+faltantes, autenticación, rol activo y conflicto de interés. La prueba de
+documentos carga PDFs de prueba, comprueba respuestas de descarga y verifica
+que el contenido descargado conserve exactamente los bytes enviados.
+
+La integración de almacenamiento sustituye Supabase por FakeSupabaseClient y
+FakeBucket. Se eligió para verificar de forma determinista el flujo HTTP,
+permisos e integridad de archivos sin enviar archivos de prueba a un servicio
+externo.
+
+2. Prueba E2E
+
+Se usaron Selenium/Chrome, Vite y Django live_server con llamadas reales al
+backend. El autor carga el PDF final y el documento de copyright; luego un
+miembro del comité abre, previsualiza y descarga ambos documentos, verifica
+sus bytes y concede el aval de publicación. La sesión se autentica con JWT de
+prueba en localStorage; el formulario de inicio de sesión no forma parte del
+escenario.
+
+La prueba E2E usa almacenamiento local temporal configurado por el fixture,
+no una conexión Supabase real. La base SQLite en archivo permite compartir los
+datos entre el navegador y Django live_server sin recurrir a SQLite en memoria.
+
+CASOS QA
+
+| ID | Tipo | Escenario | Resultado observado | Estado |
+| --- | --- | --- | --- | --- |
+| HU15-01 | API | Aprobar publicación desde estado AVAL_PRESENTACION | El endpoint acepta la solicitud y transiciona el artículo a AVAL_PUBLICACION; el aval referencia la versión final. | APROBADA |
+| HU15-02 | API | Rechazar aval y permitir aprobación posterior | El rechazo conserva AVAL_PRESENTACION y posteriormente se puede aprobar. | APROBADA |
+| HU15-03 | API | Falta copyright, el artículo ya está publicado o tiene estado incorrecto | El endpoint rechaza los casos inválidos con HTTP 400. | APROBADA |
+| HU15-04 | API | Anónimo, rol activo AUTOR o integrante del comité con conflicto intenta avalar | Anónimo recibe 401; los usuarios con rol/perfil no autorizado reciben 403. | APROBADA |
+| HU15-05 | API | Carga y descarga protegida de PDFs | La carga responde 201; descargas autorizadas responden 200 y application/pdf, y preservan los bytes; anónimo recibe 401 y otro autor 403. | APROBADA |
+| HU15-06 | E2E | Autor entrega documentos, comité revisa y otorga aval | UI y API reflejan la entrega, las previsualizaciones/descargas contienen los bytes esperados y el estado final visible y persistido es CON AVAL PARA PUBLICACIÓN. | APROBADA |
+
+VENTAJAS
+
+- El caso E2E atraviesa los roles de autor y comité y comprueba el flujo en la
+  interfaz, además de la persistencia del estado final.
+- La comparación exacta de bytes detecta sustitución o corrupción de los PDFs
+  durante carga, previsualización y descarga.
+- Las pruebas API ejercitan autenticación, permisos y transiciones del aval
+  sin depender de un servicio externo de archivos.
+
+LIMITACIONES Y OBSERVACIONES
+
+- Esta es una revalidación local posterior, no un informe de ejecución
+  histórica del equipo de HU-15.
+- SQLite en archivo no valida concurrencia ni particularidades de PostgreSQL.
+- FakeSupabaseClient no certifica la integración con Supabase real; el E2E usa
+  almacenamiento local temporal.
+- El login no se prueba como flujo de UI: el test prepara la sesión con JWT.
+- Django mostró advertencias preexistentes sobre ajustes EMAIL_* deprecados y
+  el directorio staticfiles ausente.
+- El hook común de capturas guarda la imagen de esta prueba bajo
+  backend/qa-results/hu13/, aunque corresponde a HU-15:
+  test_author_final_submission_committee_downloads_and_approval.png
+
+PRUEBAS Y COMANDO
+
+Pruebas:
+  backend/apps/articles/test_final_submission_and_copyright.py
+  backend/apps/reviews/tests/test_publication_aval.py
+  backend/tests_e2e/test_hu15_final_submission.py
+
+Comando ejecutado desde backend:
+  .venv\Scripts\python.exe -m pytest --ds=config.settings_loadtest --basetemp=.pytest-tmp-hu15 apps\articles\test_final_submission_and_copyright.py apps\reviews\tests\test_publication_aval.py tests_e2e\test_hu15_final_submission.py -q
+
+Evidencia visual generada:
+  backend/qa-results/hu13/test_author_final_submission_committee_downloads_and_approval.png

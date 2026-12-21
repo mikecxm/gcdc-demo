@@ -2,12 +2,13 @@ import time as perf_time
 from collections import defaultdict
 from datetime import datetime, timedelta
 
+from django.core.cache import cache
 from django.db import transaction
-from rest_framework.exceptions import APIException, NotFound
+from rest_framework.exceptions import APIException, NotFound, ValidationError
 
 from apps.conferences.models import Article, ArticleStatus, ThematicLine
 
-from .models import AgendaSesion, ConferenciaConfig, Sala
+from .models import AgendaSesion, ConferenciaConfig, Sala, ScheduleAuditEvent
 from .serializers import AgendaSesionOutputSerializer
 
 
@@ -289,10 +290,11 @@ class ScheduleOptimizationEngine:
                 "dia_semana": day_key,
                 "salas": [
                     {
-                        "nombre_sala": room_name,
-                        "sesiones": room_sessions,
+                        "sala_id": room.id_sala,
+                        "nombre_sala": room.nombre_sala,
+                        "sesiones": rooms_dict.get(room.nombre_sala, []),
                     }
-                    for room_name, room_sessions in rooms_dict.items()
+                    for room in salas
                 ],
             }
             for day_key, rooms_dict in sorted(matrix_by_day.items())
@@ -313,6 +315,7 @@ class ScheduleOptimizationEngine:
         ]
 
         elapsed_seconds = round(perf_time.perf_counter() - started, 4)
+        cache.clear()
 
         return {
             "config_id": config.id,
@@ -324,3 +327,180 @@ class ScheduleOptimizationEngine:
             "thematic_line_summary": thematic_line_summary,
             "schedule_matrix": schedule_matrix,
         }
+
+
+class ScheduleCollisionValidator:
+    """
+    HU-17 (GCDC-181): Valida en servidor colisiones de sala, almuerzo y ponentes
+    antes de persistir una reubicación manual de sesión.
+    """
+
+    @staticmethod
+    def validate_no_lunch_overlap(config, start_time, end_time):
+        if start_time < config.hora_fin_almuerzo and end_time > config.hora_inicio_almuerzo:
+            raise ValidationError(
+                {"detail": "El horario seleccionado se solapa con la franja de almuerzo."}
+            )
+
+    @staticmethod
+    def validate_no_room_collision(session_id, target_sala, day, start_time, end_time):
+        has_room_collision = AgendaSesion.objects.filter(
+            sala=target_sala,
+            dia_semana=day,
+            hora_inicio__lt=end_time,
+            hora_fin__gt=start_time,
+        ).exclude(pk=session_id).exists()
+
+        if has_room_collision:
+            raise ValidationError(
+                {"detail": "La sala ya cuenta con una ponencia asignada en este horario"}
+            )
+
+    @staticmethod
+    def validate_no_speaker_collision(session, day, start_time, end_time):
+        participant_emails = {
+            session.articulo.responsible_author.email.strip().lower()
+        }
+        for coauthor in session.articulo.coauthors.all():
+            if coauthor.email:
+                participant_emails.add(coauthor.email.strip().lower())
+
+        same_slot_sessions = (
+            AgendaSesion.objects.filter(
+                dia_semana=day,
+                hora_inicio__lt=end_time,
+                hora_fin__gt=start_time,
+            )
+            .exclude(pk=session.pk)
+            .select_related("articulo", "articulo__responsible_author")
+            .prefetch_related("articulo__coauthors")
+        )
+
+        for other in same_slot_sessions:
+            other_emails = {other.articulo.responsible_author.email.strip().lower()}
+            for coauthor in other.articulo.coauthors.all():
+                if coauthor.email:
+                    other_emails.add(coauthor.email.strip().lower())
+
+            if not participant_emails.isdisjoint(other_emails):
+                raise ValidationError(
+                    {
+                        "detail": (
+                            "Conflicto de ponente: el autor principal o un coautor ya "
+                            "tiene otra ponencia asignada en este horario."
+                        )
+                    }
+                )
+
+
+def reassign_session(session_id, validated_data, actor):
+    """
+    HU-17 (GCDC-181): Reubica una sesión en transacción atómica validando
+    colisiones de almuerzo, sala y ponentes.
+    """
+    with transaction.atomic():
+        session = (
+            AgendaSesion.objects.select_for_update()
+            .select_related(
+                "articulo",
+                "articulo__thematic_line",
+                "articulo__responsible_author",
+                "sala",
+                "sala__id_conferencia",
+            )
+            .prefetch_related("articulo__coauthors")
+            .filter(pk=session_id)
+            .first()
+        )
+        if session is None:
+            raise NotFound("La sesión de agenda indicada no existe.")
+
+        target_sala = (
+            Sala.objects.select_related("id_conferencia")
+            .filter(pk=validated_data["sala_id"])
+            .first()
+        )
+        if target_sala is None:
+            raise ValidationError({"sala_id": "La sala indicada no existe."})
+
+        day = validated_data["dia_semana"]
+        start_time = validated_data["hora_inicio"]
+        end_time = validated_data["hora_fin"]
+
+        ScheduleCollisionValidator.validate_no_lunch_overlap(
+            target_sala.id_conferencia, start_time, end_time
+        )
+        ScheduleCollisionValidator.validate_no_room_collision(
+            session.pk, target_sala, day, start_time, end_time
+        )
+        ScheduleCollisionValidator.validate_no_speaker_collision(
+            session, day, start_time, end_time
+        )
+
+        previous_state = {
+            "sala_id": session.sala_id,
+            "dia_semana": session.dia_semana.isoformat(),
+            "hora_inicio": session.hora_inicio.isoformat(),
+            "hora_fin": session.hora_fin.isoformat(),
+        }
+        session.sala = target_sala
+        session.dia_semana = day
+        session.hora_inicio = start_time
+        session.hora_fin = end_time
+        session.save(update_fields=["sala", "dia_semana", "hora_inicio", "hora_fin"])
+        ScheduleAuditEvent.objects.create(
+            event_type=ScheduleAuditEvent.EventType.SESSION_REASSIGNED,
+            actor=actor,
+            session=session,
+            config=target_sala.id_conferencia,
+            details={
+                "previous": previous_state,
+                "current": {
+                    "sala_id": session.sala_id,
+                    "dia_semana": session.dia_semana.isoformat(),
+                    "hora_inicio": session.hora_inicio.isoformat(),
+                    "hora_fin": session.hora_fin.isoformat(),
+                },
+            },
+        )
+
+    cache.clear()
+    return AgendaSesionOutputSerializer(session).data
+
+
+def publish_schedule(actor):
+    """
+    HU-17 (GCDC-181): Marca agenda_publicada=True en las sesiones de la
+    configuración vigente de conferencia e invalida la caché pública.
+    """
+    with transaction.atomic():
+        config = ConferenciaConfig.objects.order_by("-id").first()
+        if config is None:
+            raise ValidationError(
+                {"detail": "No existe una configuración de agenda generada para publicar."}
+            )
+
+        sessions_qs = AgendaSesion.objects.filter(sala__id_conferencia=config)
+        if not sessions_qs.exists():
+            raise ValidationError(
+                {"detail": "No hay sesiones programadas para publicar."}
+            )
+
+        updated_count = sessions_qs.update(agenda_publicada=True)
+        ScheduleAuditEvent.objects.create(
+            event_type=ScheduleAuditEvent.EventType.SCHEDULE_PUBLISHED,
+            actor=actor,
+            config=config,
+            details={
+                "published_sessions": updated_count,
+                "previous": {"agenda_publicada": False},
+                "current": {"agenda_publicada": True},
+            },
+        )
+
+    cache.clear()
+    return {
+        "published": True,
+        "config_id": config.id,
+        "published_sessions": updated_count,
+    }

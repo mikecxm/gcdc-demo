@@ -1,0 +1,82 @@
+HU-17 — Edición manual y publicación de agenda
+Fecha de ejecución: 21/12/2026
+Rama: feature/hu-17-be-schedule-edit-publish
+
+RESUMEN DE RESULTADOS
+
+- 28 pruebas backend de schedule: APROBADAS.
+- 1 prueba E2E con Chromium/Playwright: APROBADA.
+- Total de la ejecución: 29 aprobadas, 0 fallidas, 0 omitidas.
+- La ejecución reportó 6 advertencias RemovedInDjango2028Warning asociadas
+  a los ajustes EMAIL_*; no corresponden a HU-17.
+- Base de pruebas: SQLite aislado creado por pytest-django. No se usó la base
+  local de desarrollo ni PostgreSQL; esta ejecución valida el flujo funcional,
+  no certifica el comportamiento de bloqueos concurrentes específico de
+  PostgreSQL.
+
+CASOS QA
+
+| ID | Tipo | Escenario | Esperado | Resultado | Estado |
+| --- | --- | --- | --- | --- | --- |
+| HU17-01 | API + E2E | Mover una sesión a otra sala y franja del mismo día | PATCH responde HTTP 200; servidor y tablero reflejan la nueva sala/hora; auditoría registra actor y estado anterior/nuevo. | Verificado con respuesta real del PATCH y evento persistido. | APROBADA |
+| HU17-02 | API + E2E | Conflicto de ponente/coautor en salas distintas | PATCH responde HTTP 400; tarjeta vuelve a origen; no se crea evento de reasignación. | Verificado con coautor compartido, respuesta real y rollback visual. | APROBADA |
+| HU17-03 | API + E2E | Solapamiento de sala ocupada | PATCH responde HTTP 400; tarjeta vuelve a origen; no se crea evento de reasignación. | Verificado con sesión existente en la misma sala/franja. | APROBADA |
+| HU17-04 | API + E2E | Visibilidad y publicación de agenda | Antes de publicar, GET público devuelve agenda vacía/no publicada. Comité publica con HTTP 200; GET público muestra todas las sesiones y sus horarios actualizados; auditoría identifica actor y publicación. | Verificado antes y después desde el navegador contra Django live_server. | APROBADA |
+| HU17-05 | API | Reubicación a franja de almuerzo | PATCH responde HTTP 400 y conserva la sesión. | Aprobada. | APROBADA |
+| HU17-06 | API | Intento de publicación por usuario AUTOR | POST de publicación responde HTTP 403 y no crea evento de auditoría. | Aprobada. | APROBADA |
+
+E2E Y EVIDENCIA
+
+La prueba automatizada inicia Vite y Django live_server, autentica un usuario
+de comité, genera una agenda real con la API y opera el tablero en Chromium.
+Las interacciones drag-and-drop envían PATCH reales; no se usan mocks de API.
+El caso comprueba una reasignación aceptada, conflictos de sala y ponente con
+rollback visual, auditoría de las operaciones aceptadas y publicación visible
+en el endpoint público.
+
+Prueba:
+  backend/tests_e2e/test_hu17_schedule_manual_edit.py
+
+Suite backend:
+  backend/apps/schedule/tests/test_schedule_manual_edition.py
+  backend/apps/schedule/tests/test_schedule_generation.py
+  backend/apps/schedule/tests/test_schedule_engine.py
+
+Comando de ejecución desde la raíz:
+  backend\.venv\Scripts\python.exe -m pytest backend\apps\schedule\tests backend\tests_e2e\test_hu17_schedule_manual_edit.py -v --basetemp=backend\qa-results\hu17\pytest-temp-qa --html=backend\qa-results\hu17\report.html --self-contained-html
+
+En Windows, se usó pytest con un directorio temporal exclusivo bajo
+backend/qa-results/hu17 porque el directorio temporal global de pytest no tenía
+permisos de acceso.
+
+Archivos de evidencia generados:
+  backend/qa-results/hu17/report.html
+  backend/qa-results/hu17/schedule-generated.png
+  backend/qa-results/hu17/schedule-reassignment-success.png
+  backend/qa-results/hu17/schedule-room-collision-rollback.png
+  backend/qa-results/hu17/schedule-speaker-collision-rollback.png
+  backend/qa-results/hu17/schedule-published.png
+
+ALCANCE DE IMPLEMENTACIÓN ASOCIADO
+
+- El tablero de agenda permite arrastrar sesiones y persiste movimientos
+  exitosos mediante el endpoint de reasignación; ante HTTP 400 restaura el
+  estado anterior del tablero.
+- La matriz de generación incluye identificadores y salas vacías para ofrecer
+  destinos de drop disponibles.
+- Se expone GET /api/v1/schedule/public/ con los datos públicos de sesiones
+  únicamente después de la publicación.
+- Las reasignaciones y publicaciones registran actor, sesión/configuración,
+  tipo de evento, estado relevante y fecha en la tabla auditoria_agenda.
+- La migración de la tabla de auditoría está en
+  backend/apps/schedule/migrations/0002_scheduleauditevent.py.
+
+Validaciones adicionales:
+- Frontend build: aprobado; Vite muestra el aviso habitual de bundle mayor
+  a 500 kB.
+- Frontend lint: exit code 0; quedan advertencias de estilo existentes en
+  varios componentes.
+- Frontend test:schedule: 5 aprobadas.
+- Django check: sin problemas.
+- makemigrations --check --dry-run: no detecta cambios pendientes.
+- git diff --check: correcto.
