@@ -1,18 +1,15 @@
 import type { ScheduleGenerateResponse } from '../../types/schedule';
+import { ScheduleSessionEditor } from './ScheduleSessionEditor';
 
 interface SchedulePreviewProps {
   schedule: ScheduleGenerateResponse;
 }
 
-const formatDay = (value: string) => {
-  const [year, month, day] = value.split('-').map(Number);
-  return new Intl.DateTimeFormat('es', {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  }).format(new Date(year, month - 1, day));
-};
+const scheduleSessionKey = (schedule: ScheduleGenerateResponse) =>
+  schedule.schedule_matrix
+    .flatMap((day) => day.salas.flatMap((room) => room.sesiones))
+    .map((session) => session.id)
+    .join('-');
 
 export const SchedulePreview = ({ schedule }: SchedulePreviewProps) => (
   <section
@@ -112,50 +109,10 @@ export const SchedulePreview = ({ schedule }: SchedulePreviewProps) => (
           El servidor no devolvió sesiones programadas.
         </p>
       ) : (
-        <div className="mt-3 space-y-5">
-          {schedule.schedule_matrix.map((day) => (
-            <section
-              key={day.dia_semana}
-              aria-label={formatDay(day.dia_semana)}
-              className="rounded-xl border border-slate-200 p-4"
-            >
-              <h4 className="font-semibold capitalize text-slate-900">
-                {formatDay(day.dia_semana)}
-              </h4>
-              <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                {day.salas.map((room, roomIndex) => (
-                  <section
-                    key={`${day.dia_semana}-${room.nombre_sala}-${roomIndex}`}
-                    aria-label={`Sala ${room.nombre_sala}`}
-                    className="rounded-xl bg-slate-50 p-3"
-                  >
-                    <h5 className="text-sm font-semibold text-slate-800">
-                      {room.nombre_sala}
-                    </h5>
-                    <ul className="mt-2 space-y-2">
-                      {room.sesiones.map((session) => (
-                        <li
-                          key={session.id}
-                          className="rounded-lg border border-slate-200 bg-white p-3"
-                        >
-                          <p className="text-xs font-semibold text-indigo-700">
-                            {session.hora_inicio.slice(0, 5)}–{session.hora_fin.slice(0, 5)}
-                          </p>
-                          <p className="mt-1 text-sm font-medium text-slate-900">
-                            {session.titulo_articulo}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-600">
-                            {session.linea_tematica} · {session.autor_responsable}
-                          </p>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
+        <ScheduleSessionEditor
+          key={scheduleSessionKey(schedule)}
+          schedule={schedule}
+        />
       )}
     </section>
   </section>

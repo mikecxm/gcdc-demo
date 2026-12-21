@@ -44,6 +44,7 @@ export interface ScheduleSession {
 }
 
 export interface ScheduleMatrixRoom {
+  sala_id: number;
   nombre_sala: string;
   sesiones: ScheduleSession[];
 }

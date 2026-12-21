@@ -1,6 +1,11 @@
 from django.urls import path
 
-from .views import GenerateScheduleView, PublishScheduleView, ReassignSessionView
+from .views import (
+    GenerateScheduleView,
+    PublicScheduleView,
+    PublishScheduleView,
+    ReassignSessionView,
+)
 
 urlpatterns = [
     path("generate/", GenerateScheduleView.as_view(), name="schedule-generate"),
@@ -10,4 +15,5 @@ urlpatterns = [
         name="schedule-session-reassign",
     ),
     path("publish/", PublishScheduleView.as_view(), name="schedule-publish"),
+    path("public/", PublicScheduleView.as_view(), name="schedule-public"),
 ]

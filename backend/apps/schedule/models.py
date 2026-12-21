@@ -1,5 +1,6 @@
 from datetime import time
 
+from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -98,3 +99,48 @@ class AgendaSesion(models.Model):
 
     def __str__(self):
         return f"{self.dia_semana} {self.hora_inicio} - {self.sala.nombre_sala}"
+
+
+class ScheduleAuditEvent(models.Model):
+    class EventType(models.TextChoices):
+        SESSION_REASSIGNED = "session_reassigned", _("reasignación de sesión")
+        SCHEDULE_PUBLISHED = "schedule_published", _("publicación de agenda")
+
+    event_type = models.CharField(_("tipo de evento"), max_length=32, choices=EventType)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="schedule_audit_events",
+        null=True,
+        blank=True,
+        verbose_name=_("usuario"),
+    )
+    session = models.ForeignKey(
+        AgendaSesion,
+        on_delete=models.SET_NULL,
+        related_name="audit_events",
+        null=True,
+        blank=True,
+        verbose_name=_("sesión"),
+    )
+    config = models.ForeignKey(
+        ConferenciaConfig,
+        on_delete=models.SET_NULL,
+        related_name="audit_events",
+        null=True,
+        blank=True,
+        verbose_name=_("configuración de agenda"),
+    )
+    details = models.JSONField(_("detalles"), default=dict)
+    created_at = models.DateTimeField(
+        _("fecha del evento"), auto_now_add=True, db_index=True
+    )
+
+    class Meta:
+        db_table = "auditoria_agenda"
+        verbose_name = _("evento de auditoría de agenda")
+        verbose_name_plural = _("eventos de auditoría de agenda")
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.get_event_type_display()} [{self.created_at}]"

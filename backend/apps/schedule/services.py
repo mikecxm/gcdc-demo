@@ -8,7 +8,7 @@ from rest_framework.exceptions import APIException, NotFound, ValidationError
 
 from apps.conferences.models import Article, ArticleStatus, ThematicLine
 
-from .models import AgendaSesion, ConferenciaConfig, Sala
+from .models import AgendaSesion, ConferenciaConfig, Sala, ScheduleAuditEvent
 from .serializers import AgendaSesionOutputSerializer
 
 
@@ -290,10 +290,11 @@ class ScheduleOptimizationEngine:
                 "dia_semana": day_key,
                 "salas": [
                     {
-                        "nombre_sala": room_name,
-                        "sesiones": room_sessions,
+                        "sala_id": room.id_sala,
+                        "nombre_sala": room.nombre_sala,
+                        "sesiones": rooms_dict.get(room.nombre_sala, []),
                     }
-                    for room_name, room_sessions in rooms_dict.items()
+                    for room in salas
                 ],
             }
             for day_key, rooms_dict in sorted(matrix_by_day.items())
@@ -392,7 +393,7 @@ class ScheduleCollisionValidator:
                 )
 
 
-def reassign_session(session_id, validated_data):
+def reassign_session(session_id, validated_data, actor):
     """
     HU-17 (GCDC-181): Reubica una sesión en transacción atómica validando
     colisiones de almuerzo, sala y ponentes.
@@ -436,17 +437,38 @@ def reassign_session(session_id, validated_data):
             session, day, start_time, end_time
         )
 
+        previous_state = {
+            "sala_id": session.sala_id,
+            "dia_semana": session.dia_semana.isoformat(),
+            "hora_inicio": session.hora_inicio.isoformat(),
+            "hora_fin": session.hora_fin.isoformat(),
+        }
         session.sala = target_sala
         session.dia_semana = day
         session.hora_inicio = start_time
         session.hora_fin = end_time
         session.save(update_fields=["sala", "dia_semana", "hora_inicio", "hora_fin"])
+        ScheduleAuditEvent.objects.create(
+            event_type=ScheduleAuditEvent.EventType.SESSION_REASSIGNED,
+            actor=actor,
+            session=session,
+            config=target_sala.id_conferencia,
+            details={
+                "previous": previous_state,
+                "current": {
+                    "sala_id": session.sala_id,
+                    "dia_semana": session.dia_semana.isoformat(),
+                    "hora_inicio": session.hora_inicio.isoformat(),
+                    "hora_fin": session.hora_fin.isoformat(),
+                },
+            },
+        )
 
     cache.clear()
     return AgendaSesionOutputSerializer(session).data
 
 
-def publish_schedule():
+def publish_schedule(actor):
     """
     HU-17 (GCDC-181): Marca agenda_publicada=True en las sesiones de la
     configuración vigente de conferencia e invalida la caché pública.
@@ -465,6 +487,16 @@ def publish_schedule():
             )
 
         updated_count = sessions_qs.update(agenda_publicada=True)
+        ScheduleAuditEvent.objects.create(
+            event_type=ScheduleAuditEvent.EventType.SCHEDULE_PUBLISHED,
+            actor=actor,
+            config=config,
+            details={
+                "published_sessions": updated_count,
+                "previous": {"agenda_publicada": False},
+                "current": {"agenda_publicada": True},
+            },
+        )
 
     cache.clear()
     return {
