@@ -3,6 +3,7 @@
   Suspense,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import type { ApexOptions } from 'apexcharts';
@@ -58,14 +59,89 @@ const dateFormatter = new Intl.DateTimeFormat('es-CO', {
   timeStyle: 'short',
 });
 
+const dateOnlyFormatter = new Intl.DateTimeFormat('es-CO', {
+  dateStyle: 'medium',
+});
+
+const bogotaDateFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Bogota',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
 const formatDate = (value: string | null): string => {
   if (!value) return 'Sin fecha registrada';
 
   const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? 'Fecha no disponible'
+  if (Number.isNaN(date.getTime())) return 'Fecha no disponible';
+
+  return /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? dateOnlyFormatter.format(new Date(`${value}T00:00:00`))
     : dateFormatter.format(date);
 };
+
+const getCalendarDay = (value: string): number | null => {
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const date = dateOnly
+    ? new Date(
+        Number(dateOnly[1]),
+        Number(dateOnly[2]) - 1,
+        Number(dateOnly[3])
+      )
+    : new Date(value);
+
+  if (Number.isNaN(date.getTime())) return null;
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+};
+
+const getDaysUntil = (value: string): number | null => {
+  const deadline = getCalendarDay(value);
+  const todayParts = Object.fromEntries(
+    bogotaDateFormatter
+      .formatToParts(new Date())
+      .map(({ type, value: partValue }) => [type, partValue])
+  );
+  const today = Date.UTC(
+    Number(todayParts.year),
+    Number(todayParts.month) - 1,
+    Number(todayParts.day)
+  );
+  if (deadline === null) return null;
+  return Math.round((deadline - today) / 86_400_000);
+};
+
+const getUpcomingDeadlines = (articles: AuthorArticleDashboard[]) =>
+  articles.flatMap((article) => {
+    const deadlines = [
+      {
+        id: 'correction',
+        label: 'La versión corregida',
+        dueAt: article.deadlines.corrected_version.due_at,
+        eligible:
+          article.status === 'ACEPTADO' &&
+          article.permissions.can_submit_correction,
+      },
+      {
+        id: 'final',
+        label: 'La entrega final y copyright',
+        dueAt: article.deadlines.final_submission.due_at,
+        eligible:
+          article.status === 'AVAL_PRESENTACION' &&
+          article.permissions.can_submit_final,
+      },
+    ];
+
+    return deadlines.flatMap((deadline) => {
+      if (!deadline.eligible || !deadline.dueAt) return [];
+      const daysRemaining = getDaysUntil(deadline.dueAt);
+      if (daysRemaining === null || daysRemaining < 0 || daysRemaining > 7) {
+        return [];
+      }
+
+      return [{ ...deadline, article, daysRemaining }];
+    });
+  });
 
 const getStatusLabel = (status: string): string =>
   STATUS_LABELS[status] ?? status;
@@ -211,6 +287,24 @@ const EvaluationRadar = ({
           />
         </Suspense>
       </div>
+      <div
+        aria-label="Promedios de evaluación"
+        data-testid="author-evaluation-values"
+        className="grid gap-2 text-sm text-slate-700 sm:grid-cols-3"
+      >
+        <p>
+          Originalidad: {evaluation.originality.score.toFixed(2)}/
+          {evaluation.originality.max_score.toFixed(2)}
+        </p>
+        <p>
+          Calidad técnica: {evaluation.technical_quality.score.toFixed(2)}/
+          {evaluation.technical_quality.max_score.toFixed(2)}
+        </p>
+        <p>
+          Pertinencia: {evaluation.relevance.score.toFixed(2)}/
+          {evaluation.relevance.max_score.toFixed(2)}
+        </p>
+      </div>
     </section>
   );
 };
@@ -227,7 +321,10 @@ const ArticleCard = ({
   const action = getAction(article);
 
   return (
-    <article className="min-w-0 space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+    <article
+      data-testid={`author-article-${article.id}`}
+      className="min-w-0 space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
+    >
       <div className="flex min-w-0 flex-col justify-between gap-3 sm:flex-row sm:items-start">
         <div className="min-w-0">
           <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-400">
@@ -241,6 +338,7 @@ const ArticleCard = ({
           </p>
         </div>
         <span
+          data-testid={`author-article-status-${article.id}`}
           className={`w-fit shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${getStatusStyle(article.status)}`}
         >
           {getStatusLabel(article.status)}
@@ -361,6 +459,7 @@ const ArticleCard = ({
       {action === 'correction' && (
         <button
           type="button"
+          data-testid={`author-correction-${article.id}`}
           onClick={() => onNavigateToCorrection?.(article.id)}
           disabled={!onNavigateToCorrection}
           className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
@@ -394,18 +493,20 @@ export const AuthorDashboardView = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const hasLoadedDashboard = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
 
     const loadDashboard = async () => {
-      setLoading(true);
+      if (!hasLoadedDashboard.current) setLoading(true);
       setError(null);
 
       try {
         const result = await getAuthorDashboard(controller.signal);
         if (!controller.signal.aborted) {
           setDashboard(result);
+          hasLoadedDashboard.current = true;
         }
       } catch (requestError) {
         if (!controller.signal.aborted) {
@@ -422,6 +523,21 @@ export const AuthorDashboardView = ({
 
     return () => controller.abort();
   }, [reloadKey]);
+
+  useEffect(() => {
+    const refreshIfVisible = () => {
+      if (document.visibilityState === 'visible') {
+        setReloadKey((value) => value + 1);
+      }
+    };
+    const intervalId = window.setInterval(refreshIfVisible, 15_000);
+    document.addEventListener('visibilitychange', refreshIfVisible);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', refreshIfVisible);
+    };
+  }, []);
 
   const metrics = useMemo(() => {
     const articles = dashboard?.articles ?? [];
@@ -446,7 +562,7 @@ export const AuthorDashboardView = ({
     );
   }
 
-  if (error) {
+  if (error && !dashboard) {
     return (
       <section className="mx-auto max-w-2xl rounded-2xl border border-rose-200 bg-white p-6 text-center shadow-sm">
         <AlertCircle className="mx-auto h-9 w-9 text-rose-600" />
@@ -467,6 +583,7 @@ export const AuthorDashboardView = ({
   }
 
   const articles = dashboard?.articles ?? [];
+  const upcomingDeadlines = getUpcomingDeadlines(articles);
 
   return (
     <main className="mx-auto w-full min-w-0 max-w-7xl space-y-6 pb-8">
@@ -511,6 +628,35 @@ export const AuthorDashboardView = ({
           icon={CheckCircle2}
         />
       </section>
+
+      {error && (
+        <p
+          role="status"
+          className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"
+        >
+          No se pudo actualizar el dashboard. Se muestran los últimos datos cargados.
+        </p>
+      )}
+
+      {upcomingDeadlines.map((deadline) => (
+        <div
+          key={`${deadline.article.id}-${deadline.id}`}
+          role="alert"
+          data-testid={`author-deadline-alert-${deadline.article.id}-${deadline.id}`}
+          className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900"
+        >
+          <CalendarDays className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          <p className="text-sm">
+            {deadline.label} de <strong>{deadline.article.title}</strong>{' '}
+            {deadline.daysRemaining === 0
+              ? 'vence hoy'
+              : deadline.daysRemaining === 1
+                ? 'vence mañana'
+                : `vence en ${deadline.daysRemaining} días`}
+            {' '}({formatDate(deadline.dueAt)}).
+          </p>
+        </div>
+      ))}
 
       <section className="min-w-0 space-y-4">
         <div>
