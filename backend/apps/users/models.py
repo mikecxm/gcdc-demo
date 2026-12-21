@@ -153,6 +153,27 @@ class UserRole(models.Model):
     def __str__(self):
         return f"{self.user.email} -> {self.role}"
 
+
+class SocialAccount(models.Model):
+    provider_id = models.CharField(
+        _("identificador del proveedor"), max_length=255, unique=True
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="social_accounts",
+        verbose_name=_("usuario"),
+    )
+
+    class Meta:
+        db_table = "social_account"
+        verbose_name = _("cuenta social")
+        verbose_name_plural = _("cuentas sociales")
+
+    def __str__(self):
+        return f"{self.provider_id} -> {self.user.email}"
+
+
 class PasswordResetPin(models.Model):
     """PIN de 6 dígitos para recuperar la contraseña.
 
