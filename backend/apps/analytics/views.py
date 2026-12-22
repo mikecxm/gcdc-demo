@@ -4,9 +4,19 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.users.models import RoleName
+from apps.users.permissions import IsAdminOrCommittee
 
-from .serializers import AuthorMetricsSerializer
-from .services import AuthorMetricsService
+from .serializers import AdminDashboardAnalyticsSerializer, AuthorMetricsSerializer
+from .services import AdminDashboardAnalyticsService, AuthorMetricsService
+
+
+class AdminDashboardAnalyticsView(APIView):
+    permission_classes = [IsAdminOrCommittee]
+
+    def get(self, request):
+        metrics = AdminDashboardAnalyticsService.get_metrics()
+        serializer = AdminDashboardAnalyticsSerializer(metrics)
+        return Response(serializer.data, status=status.HTTP_200_OK)
 
 
 class AuthorDashboardMetricsView(APIView):

@@ -1,7 +1,7 @@
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
-from django.db.models import Prefetch, Q
+from django.db.models import Count, Prefetch, Q
 from django.utils import timezone
 
 from apps.conferences.models import (
@@ -9,6 +9,7 @@ from apps.conferences.models import (
     ArticleStatus,
     Conference,
     Evaluation,
+    ThematicLine,
     VersionStage,
 )
 from apps.schedule.models import ConferenciaConfig
@@ -322,4 +323,80 @@ class AuthorMetricsService:
             "radar_averages": radar_summary,
             "deadlines": deadlines,
             "articles": article_metrics,
+        }
+
+
+class AdminDashboardAnalyticsService:
+    EVALUATION_STATUSES = (
+        ArticleStatus.POSTULADO,
+        ArticleStatus.EN_REVISION,
+    )
+    ACCEPTED_STATUSES = (
+        ArticleStatus.ACEPTADO,
+        ArticleStatus.AVAL_PRESENTACION,
+        ArticleStatus.AVAL_PUBLICACION,
+    )
+    EVALUATIONS_PER_ARTICLE = 3
+
+    @classmethod
+    def get_metrics(cls):
+        status_distribution = list(
+            Article.objects.values("status")
+            .annotate(count=Count("id"))
+            .order_by("status")
+        )
+        articles_by_thematic_line = list(
+            ThematicLine.objects.annotate(
+                postulated_count=Count(
+                    "articles",
+                    filter=Q(
+                        articles__is_enabled=True,
+                        articles__status=ArticleStatus.POSTULADO,
+                    ),
+                ),
+                accepted_count=Count(
+                    "articles",
+                    filter=Q(
+                        articles__is_enabled=True,
+                        articles__status__in=cls.ACCEPTED_STATUSES,
+                    ),
+                ),
+            )
+            .order_by("id")
+            .values(
+                "id",
+                "name",
+                "postulated_count",
+                "accepted_count",
+            )
+        )
+
+        articles_in_evaluation = Article.objects.filter(
+            is_enabled=True,
+            status__in=cls.EVALUATION_STATUSES,
+        )
+        expected_evaluations = (
+            articles_in_evaluation.count() * cls.EVALUATIONS_PER_ARTICLE
+        )
+        completed_evaluations = Evaluation.objects.filter(
+            version__article__in=articles_in_evaluation,
+            version__stage=VersionStage.INICIAL,
+        ).count()
+
+        return {
+            "generated_at": timezone.now(),
+            "editorial_status_distribution": status_distribution,
+            "articles_by_thematic_line": [
+                {
+                    "thematic_line_id": row["id"],
+                    "thematic_line": row["name"],
+                    "postulated_count": row["postulated_count"],
+                    "accepted_count": row["accepted_count"],
+                }
+                for row in articles_by_thematic_line
+            ],
+            "evaluation_progress": {
+                "expected_total": expected_evaluations,
+                "completed_total": completed_evaluations,
+            },
         }
