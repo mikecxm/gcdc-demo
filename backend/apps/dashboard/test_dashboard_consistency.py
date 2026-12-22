@@ -221,3 +221,51 @@ class DashboardConsistencyTests(TransactionTestCase):
             "FROM dashboard_schedule_by_day_mv ORDER BY event_date"
         )
         self.assertEqual(from_view, expected)
+
+    def test_admin_status_distribution_matches_articulo_table(self):
+        from apps.analytics.services import AdminDashboardAnalyticsService
+
+        self._article("F1", ArticleStatus.POSTULADO)
+        self._article("F2", ArticleStatus.POSTULADO)
+        self._article("F3", ArticleStatus.ACEPTADO)
+        self._article("F4", ArticleStatus.RECHAZADO, enabled=False)
+
+        metrics = AdminDashboardAnalyticsService.get_metrics()
+
+        expected = dict(
+            self._query("SELECT status, COUNT(*) FROM articulo GROUP BY status")
+        )
+        actual = {
+            row["status"]: row["count"]
+            for row in metrics["editorial_status_distribution"]
+        }
+        self.assertEqual(actual, expected)
+
+    def test_admin_line_totals_match_global_status_counts(self):
+        from apps.analytics.services import AdminDashboardAnalyticsService
+
+        self._article("G1", ArticleStatus.POSTULADO)
+        self._article("G2", ArticleStatus.DESHABILITADO, enabled=False)
+        self._article("G3", ArticleStatus.ACEPTADO)
+        self._article("G4", ArticleStatus.AVAL_PUBLICACION)
+
+        metrics = AdminDashboardAnalyticsService.get_metrics()
+
+        counts = {
+            row["status"]: row["count"]
+            for row in metrics["editorial_status_distribution"]
+        }
+        lines = metrics["articles_by_thematic_line"]
+        accepted_statuses = (
+            ArticleStatus.ACEPTADO,
+            ArticleStatus.AVAL_PRESENTACION,
+            ArticleStatus.AVAL_PUBLICACION,
+        )
+        self.assertEqual(
+            sum(line["postulated_count"] for line in lines),
+            counts.get(ArticleStatus.POSTULADO, 0),
+        )
+        self.assertEqual(
+            sum(line["accepted_count"] for line in lines),
+            sum(counts.get(status, 0) for status in accepted_statuses),
+        )
