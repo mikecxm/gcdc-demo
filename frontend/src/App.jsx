@@ -267,7 +267,7 @@ function App() {
     return <Navigate to="/login" replace />;
   }
 
-  if (currentView === 'workspace' && workspaceTab === 'articulos' && isSubmissionOpen && role === 'AUTOR') {
+  if (currentView === 'workspace' && isSubmissionOpen && role === 'AUTOR') {
     return <ArticleSubmissionForm onBackToMenu={() => navigateTo('workspace', 'articulos')} />;
   }
 
