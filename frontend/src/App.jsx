@@ -10,6 +10,7 @@ import { PresentationAvalView } from './components/reviews/PresentationAvalView'
 import { ReviewerAssignmentsView } from './components/reviews/ReviewerAssignmentsView';
 import { ScheduleConfigWizard } from './components/schedule/ScheduleConfigWizard';
 import { PublicScheduleCalendar } from './components/schedule/PublicScheduleCalendar';
+import { ConferenceSettingsView } from './components/conferences/ConferenceSettingsView';
 import { lazy, Suspense, useState, useEffect } from 'react';
 import { UserListView } from './components/users/UserListView';
 import { loadConfiguredUsers } from './services/usersApi';
@@ -58,6 +59,7 @@ function App() {
   const user = session ? { full_name: session.fullName } : null;
   const role = session?.activeRole;
   const canAccessAnalyticsDashboard = role === 'ADMIN' || role === 'COMITE';
+  const canManageConference = role === 'ADMIN';
   const canManageUsers = session?.roles.some((userRole) => userRole === 'ADMIN' || userRole === 'COMITE');
   const canAccessPublicationAval = role === 'COMITE';
 
@@ -98,6 +100,9 @@ function App() {
     }
     if (hash === '#dashboard') {
       return canAccessAnalyticsDashboard ? 'dashboard' : role === 'AUTOR' ? 'author-dashboard' : 'articulos';
+    }
+    if (hash === '#configuracion') {
+      return canManageConference ? 'configuracion' : 'articulos';
     }
     if (hash === '#jurados') {
       return 'jurados';
@@ -144,6 +149,10 @@ function App() {
           setWorkspaceTab('articulos');
           window.location.hash = '#articulos';
         }
+      } else if (hash === '#configuracion') {
+        setCurrentView('workspace');
+        setWorkspaceTab(canManageConference ? 'configuracion' : 'articulos');
+        if (!canManageConference) window.location.hash = '#articulos';
       } else if (hash === '#articulos' || hash === '#catalogo') {
         setCurrentView('workspace');
         setWorkspaceTab('articulos');
@@ -188,7 +197,7 @@ function App() {
 
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
-  }, [canAccessAnalyticsDashboard, canAccessPublicationAval, canAccessReviewerAssignment, role]);
+  }, [canAccessAnalyticsDashboard, canAccessPublicationAval, canAccessReviewerAssignment, canManageConference, role]);
 
   const navigateTo = (view, tab) => {
     setIsSubmissionOpen(false);
@@ -232,7 +241,8 @@ function App() {
       (workspaceTab === 'version-corregida' && nextRole !== 'AUTOR') ||
       (workspaceTab === 'entrega-final' && nextRole !== 'AUTOR') ||
       (workspaceTab === 'aval-publicacion' && nextRole !== 'COMITE') ||
-      (workspaceTab === 'agenda' && nextRole !== 'COMITE')
+      (workspaceTab === 'agenda' && nextRole !== 'COMITE') ||
+      (workspaceTab === 'configuracion' && nextRole !== 'ADMIN')
     ) {
       setWorkspaceTab('articulos');
       window.location.hash = '#articulos';
@@ -750,18 +760,47 @@ function App() {
                   <span>Agenda del Evento</span>
                 </button>
 
-                <a
-                  hidden
-                  href="#config"
-                  className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-400 hover:bg-slate-100 font-medium transition-colors"
-                >
-                  <svg className="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                  </svg>
-                  <span>Configuración</span>
-                </a>
               </div>
+
+              {canManageConference && (
+                <div className="pt-2">
+                  <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider px-2 block mb-2">
+                    Administración
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo('workspace', 'configuracion')}
+                    data-testid="nav-conference-configuration"
+                    aria-current={workspaceTab === 'configuracion' ? 'page' : undefined}
+                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium text-left transition-colors ${
+                      workspaceTab === 'configuracion'
+                        ? 'bg-indigo-50 text-indigo-700 font-semibold shadow-xs'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    <svg
+                      className="w-4 h-4 text-slate-400"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="2"
+                        d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
+                      />
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="2"
+                        d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                      />
+                    </svg>
+                    <span>Configuración de conferencia</span>
+                  </button>
+                </div>
+              )}
             </nav>
 
             {/* Perfil del Usuario Autenticado en el pie del Sidebar */}
@@ -832,6 +871,8 @@ function App() {
                       ? 'Aval de publicación'
                       : workspaceTab === 'agenda'
                       ? 'Agenda del Evento'
+                      : workspaceTab === 'configuracion'
+                      ? 'Configuración de conferencia'
                       : 'Asignación de Jurados'}
                   </span>
                 </div>
@@ -940,6 +981,10 @@ function App() {
 
               {workspaceTab === 'agenda' && role === 'COMITE' && (
                 <ScheduleConfigWizard />
+              )}
+
+              {workspaceTab === 'configuracion' && canManageConference && (
+                <ConferenceSettingsView />
               )}
 
               {workspaceTab === 'usuarios' && (
