@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     'apps.conferences',
     'apps.articles',
     'apps.schedule',
+    'apps.dashboard',
     'apps.analytics',
 ]
 
