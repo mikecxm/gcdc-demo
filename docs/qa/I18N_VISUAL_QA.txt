@@ -1,0 +1,20 @@
+﻿QA — Integridad visual en cambio de idioma y ausencia de textos duros sin traducir
+Fecha de ejecución: 21/12/2026
+Rama: feature/qa-i18n-visual-integrity (base main)
+
+RESUMEN DE RESULTADOS
+
+- Infraestructura i18n en frontend: NO IMPLEMENTADA.
+- Librerías / contextos de idioma en frontend/package.json y frontend/src: 0 coincidencias.
+- Configuración i18n en backend/config: 0 coincidencias (USE_I18N, LOCALE_PATHS, LANGUAGES).
+- Estado de la prueba de cambio de idioma: BLOQUEADA / NO EJECUTABLE por ausencia de selector y diccionarios.
+- Textos duros (hardcoded): presentes en vistas y componentes principales (LoginView.tsx, ArticleCatalogView.tsx, AuthorDashboardView.tsx, AdminCommitteeDashboardView.tsx, SymposiaLogo.tsx).
+
+CASOS QA
+
+| ID | Tipo | Escenario | Resultado | Estado |
+| --- | --- | --- | --- | --- |
+| I18N-01 | Estático | Librería/contexto de i18n en frontend | Sin dependencias ni contextos en frontend/src. | HALLAZGO |
+| I18N-02 | Estático | Configuración i18n en backend | Sin USE_I18N, LOCALE_PATHS ni LANGUAGES. | HALLAZGO |
+| I18N-03 | E2E / Visual | Cambio de idioma y persistencia tras recarga (F5) | No ejecutable sin selector ni locales. | BLOQUEADA |
+| I18N-04 | Visual | Cortes o solapamientos por cambio de idioma | No ejecutable sin idioma secundario. | BLOQUEADA |
