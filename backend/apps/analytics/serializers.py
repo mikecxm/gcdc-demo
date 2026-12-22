@@ -1,5 +1,7 @@
 from rest_framework import serializers
 
+from apps.conferences.models import ArticleStatus
+
 
 class CriteriaAveragesSerializer(serializers.Serializer):
     originality = serializers.FloatField()
@@ -86,3 +88,27 @@ class AuthorMetricsSerializer(serializers.Serializer):
     radar_averages = CriteriaAveragesSerializer()
     deadlines = AuthorDeadlinesSerializer()
     articles = AuthorArticleMetricSerializer(many=True)
+
+
+class EditorialStatusCountSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=ArticleStatus.choices)
+    count = serializers.IntegerField(min_value=0)
+
+
+class ThematicLineAnalyticsSerializer(serializers.Serializer):
+    thematic_line_id = serializers.IntegerField(min_value=1)
+    thematic_line = serializers.CharField()
+    postulated_count = serializers.IntegerField(min_value=0)
+    accepted_count = serializers.IntegerField(min_value=0)
+
+
+class EvaluationProgressSerializer(serializers.Serializer):
+    expected_total = serializers.IntegerField(min_value=0)
+    completed_total = serializers.IntegerField(min_value=0)
+
+
+class AdminDashboardAnalyticsSerializer(serializers.Serializer):
+    generated_at = serializers.DateTimeField()
+    editorial_status_distribution = EditorialStatusCountSerializer(many=True)
+    articles_by_thematic_line = ThematicLineAnalyticsSerializer(many=True)
+    evaluation_progress = EvaluationProgressSerializer()

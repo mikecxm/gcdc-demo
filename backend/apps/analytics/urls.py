@@ -1,8 +1,13 @@
 from django.urls import path
 
-from .views import AuthorDashboardMetricsView
+from .views import AdminDashboardAnalyticsView, AuthorDashboardMetricsView
 
 urlpatterns = [
+    path(
+        "admin-dashboard/",
+        AdminDashboardAnalyticsView.as_view(),
+        name="admin-dashboard",
+    ),
     path(
         "author-dashboard/",
         AuthorDashboardMetricsView.as_view(),
