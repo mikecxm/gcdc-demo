@@ -730,11 +730,10 @@ function App() {
                 </button>
               )}
 
-              <div className="pt-2">
+              <div className="pt-2" hidden={role !== 'COMITE'}>
                 <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider px-2 block mb-2">
                   Otros Módulos
                 </span>
-                {role === 'COMITE' && (
                 <button
                   type="button"
                   onClick={() => navigateTo('workspace', 'agenda')}
@@ -750,9 +749,9 @@ function App() {
                   </svg>
                   <span>Agenda del Evento</span>
                 </button>
-                )}
 
                 <a
+                  hidden
                   href="#config"
                   className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-400 hover:bg-slate-100 font-medium transition-colors"
                 >
