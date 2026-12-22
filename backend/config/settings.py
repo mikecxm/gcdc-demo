@@ -51,11 +51,8 @@ INSTALLED_APPS = [
     'apps.conferences',
     'apps.articles',
     'apps.schedule',
-<<<<<<< HEAD
     'apps.dashboard',
-=======
     'apps.analytics',
->>>>>>> origin/main
 ]
 
 AUTH_USER_MODEL = 'users.CustomUser'
