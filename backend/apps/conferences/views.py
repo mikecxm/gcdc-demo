@@ -35,9 +35,15 @@ class ConferenceConfigurationView(APIView):
     def get(self, request):
         conference = self.get_current_conference()
         if conference is None:
-            return Response(None, status=status.HTTP_200_OK)
+            return Response(
+                {"configuration": None},
+                status=status.HTTP_200_OK,
+            )
         serializer = ConferenceConfigurationSerializer(conference)
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        return Response(
+            {"configuration": serializer.data},
+            status=status.HTTP_200_OK,
+        )
 
     def put(self, request):
         conference = self.get_current_conference()
@@ -50,4 +56,7 @@ class ConferenceConfigurationView(APIView):
         response_status = (
             status.HTTP_200_OK if conference else status.HTTP_201_CREATED
         )
-        return Response(serializer.data, status=response_status)
+        return Response(
+            {"configuration": serializer.data},
+            status=response_status,
+        )

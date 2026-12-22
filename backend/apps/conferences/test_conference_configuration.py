@@ -52,21 +52,22 @@ class ConferenceConfigurationApiTests(APITestCase):
 
         missing_response = self.client.get(self.url)
         self.assertEqual(missing_response.status_code, status.HTTP_200_OK)
-        self.assertIsNone(missing_response.data)
+        self.assertEqual(missing_response.data, {"configuration": None})
+        self.assertTrue(missing_response.content)
 
         create_response = self.client.put(self.url, self.payload, format="json")
 
         self.assertEqual(create_response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(Conference.objects.count(), 1)
         self.assertEqual(
-            create_response.data["edition_name"],
+            create_response.data["configuration"]["edition_name"],
             self.payload["edition_name"],
         )
 
         read_response = self.client.get(self.url)
         self.assertEqual(read_response.status_code, status.HTTP_200_OK)
         self.assertEqual(
-            read_response.data["submission_deadline"],
+            read_response.data["configuration"]["submission_deadline"],
             self.payload["submission_deadline"],
         )
 
@@ -84,9 +85,12 @@ class ConferenceConfigurationApiTests(APITestCase):
         response = self.client.put(self.url, updated_payload, format="json")
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["id"], original_id)
+        self.assertEqual(response.data["configuration"]["id"], original_id)
         self.assertEqual(Conference.objects.count(), 1)
-        self.assertEqual(response.data["edition_name"], "Symposia 2028")
+        self.assertEqual(
+            response.data["configuration"]["edition_name"],
+            "Symposia 2028",
+        )
 
     def test_only_admin_can_manage_conference_configuration(self):
         anonymous_response = self.client.get(self.url)

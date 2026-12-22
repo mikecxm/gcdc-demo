@@ -21,6 +21,16 @@ export type ConferenceConfigurationInput = Omit<
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const getConfigurationPayload = (value: unknown): unknown => {
+  if (
+    !isRecord(value) ||
+    !Object.prototype.hasOwnProperty.call(value, 'configuration')
+  ) {
+    throw new Error('El servidor devolvió una respuesta de conferencia no válida.');
+  }
+  return value.configuration;
+};
+
 const isDateOnly = (value: unknown): value is string => {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return false;
@@ -73,7 +83,7 @@ export const getConferenceConfiguration = async (
     '/conferences/configuration/',
     { signal }
   );
-  return parseConferenceConfiguration(data);
+  return parseConferenceConfiguration(getConfigurationPayload(data));
 };
 
 export const saveConferenceConfiguration = async (
@@ -83,7 +93,9 @@ export const saveConferenceConfiguration = async (
     '/conferences/configuration/',
     input
   );
-  const configuration = parseConferenceConfiguration(data);
+  const configuration = parseConferenceConfiguration(
+    getConfigurationPayload(data)
+  );
   if (!configuration) {
     throw new Error('El servidor no devolvió la conferencia guardada.');
   }
